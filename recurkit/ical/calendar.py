@@ -9,6 +9,7 @@ from recurkit.expand import Occurrence
 from recurkit.ical.components import Component, parse_components
 from recurkit.ical.event import Event, parse_event
 from recurkit.ical.vtimezone import VTimezone, parse_vtimezones
+from recurkit.ical.vtimezone_provider import VTimezoneProvider
 from recurkit.timezones import TimeZoneProvider, ZoneInfoProvider
 
 SUPPORTED_VERSION = "2.0"
@@ -114,6 +115,8 @@ def parse_ics(text: str, *, provider: TimeZoneProvider | None = None) -> Calenda
         if root.name != "VCALENDAR":
             raise ICalParseError(f"expected VCALENDAR, got {root.name}", line=root.line)
         prodids.append(_check_header(root))
-        timezones.extend(parse_vtimezones(root))
-        events.extend(_event(child, zones) for child in root.components("VEVENT"))
+        own = parse_vtimezones(root)
+        timezones.extend(own)
+        resolver = VTimezoneProvider(own, fallback=zones) if own else zones
+        events.extend(_event(child, resolver) for child in root.components("VEVENT"))
     return Calendar(tuple(attach_overrides(events)), tuple(prodids), tuple(timezones))

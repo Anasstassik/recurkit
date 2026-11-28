@@ -57,3 +57,58 @@ def test_tz_03_and_tz_04_a_zoned_series_runs_on_the_vtimezone_provider() -> None
             Rule.parse("FREQ=DAILY", dtstart=datetime(2026, 1, 1), tzid="Europe/Berlin"),
             provider=ZONES,
         )
+
+
+def _fixed_zone(tzid: str, offset: str) -> str:
+    return (
+        f"BEGIN:VTIMEZONE\nTZID:{tzid}\nBEGIN:STANDARD\nDTSTART:19700101T000000\n"
+        f"TZOFFSETFROM:{offset}\nTZOFFSETTO:{offset}\nEND:STANDARD\nEND:VTIMEZONE\n"
+    )
+
+
+def _event(uid: str, tzid: str) -> str:
+    return (
+        f"BEGIN:VEVENT\nUID:{uid}\nDTSTART;TZID={tzid}:20260302T090000\n"
+        "DURATION:PT1H\nRRULE:FREQ=DAILY;COUNT=2\nEND:VEVENT\n"
+    )
+
+
+def _offsets(text: str) -> dict[str, list[timedelta | None]]:
+    calendar = parse_ics(text)
+    return {
+        event.uid: [s.utcoffset() for s in event.starts()]  # type: ignore[union-attr]
+        for event in calendar
+    }
+
+
+def test_tz_04_a_vtimezone_of_the_file_wins_and_other_tzids_use_zoneinfo() -> None:
+    text = (
+        HEADER
+        + _fixed_zone("America/New_York", "+0300")
+        + _event("own", "America/New_York")
+        + _event("kyiv", "Europe/Kyiv")
+        + "END:VCALENDAR\n"
+    )
+    assert _offsets(text) == {"own": [3 * HOUR, 3 * HOUR], "kyiv": [2 * HOUR, 2 * HOUR]}
+    unknown = HEADER + _fixed_zone("Office/Mars", "+0100") + _event("x", "Mars/Base")
+    with pytest.raises(TimeZoneError, match="Mars/Base"):
+        parse_ics(unknown + "END:VCALENDAR\n")
+
+
+def test_tz_04_each_vcalendar_resolves_tzids_with_its_own_vtimezones() -> None:
+    first = HEADER + _fixed_zone("Office/Here", "+0100") + _event("a", "Office/Here")
+    second = HEADER + _fixed_zone("Office/Here", "-0500") + _event("b", "Office/Here")
+    text = first + "END:VCALENDAR\n" + second + "END:VCALENDAR\n"
+    assert _offsets(text) == {"a": [HOUR, HOUR], "b": [-5 * HOUR, -5 * HOUR]}
+    assert len(parse_ics(text).timezones) == 2
+
+
+def test_tz_04_a_provider_without_fallback_knows_only_its_zones() -> None:
+    assert not ZONES.has_zone("Europe/Berlin")
+    with pytest.raises(TimeZoneError, match="unknown time zone"):
+        ZONES.utc_offset("Europe/Berlin", datetime(2026, 1, 1, tzinfo=UTC))
+    with pytest.raises(TimeZoneError, match="no VTIMEZONE"):
+        ZONES.transitions("Europe/Berlin", datetime(2026, 1, 1, tzinfo=UTC))
+    chained = VTimezoneProvider([], fallback=ZoneInfoProvider())
+    assert chained.has_zone("Europe/Berlin")
+    assert chained.utc_offset("Europe/Berlin", datetime(2026, 7, 1, tzinfo=UTC)) == 2 * HOUR

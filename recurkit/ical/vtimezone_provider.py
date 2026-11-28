@@ -4,6 +4,7 @@ from bisect import bisect_right
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 
+from recurkit.errors import TimeZoneError
 from recurkit.expand import occurrences
 from recurkit.ical.vtimezone import Observance, VTimezone
 from recurkit.timezones import TimeZoneProvider
@@ -48,17 +49,26 @@ class ZoneTransitions:
 
 
 class VTimezoneProvider(TimeZoneProvider):
-    def __init__(self, zones: Iterable[VTimezone]):
+    def __init__(self, zones: Iterable[VTimezone], fallback: TimeZoneProvider | None = None):
         self._zones = {zone.tzid: ZoneTransitions(zone) for zone in zones}
+        self.fallback = fallback
 
     def has_zone(self, tzid: str) -> bool:
-        return tzid in self._zones
+        if tzid in self._zones:
+            return True
+        return self.fallback is not None and self.fallback.has_zone(tzid)
 
     def _offset(self, tzid: str, instant: datetime) -> timedelta:
-        return self._zones[tzid].offset_at(instant)
+        zone = self._zones.get(tzid)
+        if zone is not None:
+            return zone.offset_at(instant)
+        if self.fallback is None:
+            raise TimeZoneError("unknown time zone", tzid=tzid)
+        return self.fallback.utc_offset(tzid, instant)
 
     def transitions(self, tzid: str, until: datetime) -> list[tuple[datetime, timedelta]]:
-        self.check_zone(tzid)
-        zone = self._zones[tzid]
+        zone = self._zones.get(tzid)
+        if zone is None:
+            raise TimeZoneError("the zone has no VTIMEZONE in this calendar", tzid=tzid)
         zone.offset_at(until)
         return [(at, o) for at, o in zip(zone.starts, zone.offsets, strict=True) if at <= until]

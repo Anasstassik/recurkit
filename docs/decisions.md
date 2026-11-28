@@ -325,3 +325,16 @@ so a query in year 9999 works and a query near today does not expand the rules
 for centuries. P9 compares offsets, gaps and folds with zoneinfo for Kyiv,
 New York, Sydney, Kolkata and Lord Howe (half-hour DST) in 2008-2037, and the
 shared transition cases run on all three providers.
+
+## D-30. Which zone a TZID means
+
+`parse_ics` resolves a TZID with the VTIMEZONE of the same VCALENDAR when there
+is one, and only otherwise with the provider it was given (zoneinfo by
+default). The file's own definition wins even over a zoneinfo zone of the same
+name, because RFC 5545 3.6.5 makes the VTIMEZONE the meaning of the TZID inside
+that iCalendar object, and an older file may describe rules that zoneinfo has
+since changed. Each VCALENDAR of a stream uses only its own VTIMEZONEs. A TZID
+that neither knows is still a `TimeZoneError` (TZ-04). The resolver is a
+`VTimezoneProvider` with the given provider as its fallback, so events,
+series and the CLI need no change: `recurkit expand` now reads a file with a
+TZID that zoneinfo does not know (e2e case `own_zone`).

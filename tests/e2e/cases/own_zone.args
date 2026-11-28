@@ -1,0 +1,1 @@
+expand tests/e2e/cases/own_zone.ics --from 2026-03-01 --to 2026-03-31 --tz UTC
