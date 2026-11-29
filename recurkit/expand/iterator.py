@@ -68,6 +68,8 @@ def occurrences(
 
 def _day_values(plan: ExpansionPlan, bound: Occurrence | None) -> Iterator[Occurrence]:
     bound_day = _bound_day(bound) if bound is not None else None
+    if not plan.set_pos_reachable():
+        return
     limits = limits_for(plan)
     for period in iter_periods(plan):
         if bound_day is not None and period.first > bound_day:

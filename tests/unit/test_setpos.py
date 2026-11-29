@@ -1,13 +1,17 @@
 from datetime import date, datetime
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-from recurkit import Rule
-from recurkit.expand import plan_for
+from recurkit import RecurrenceSet, Rule
+from recurkit.expand import after, count_expanded_periods, occurrences, plan_for
 from recurkit.expand.expanders import expand_period
 from recurkit.expand.filters import limits_for
 from recurkit.expand.periods import period_at
 from recurkit.expand.setpos import apply_set_pos, resolve_position
+from recurkit.timezones import FakeProvider
+from tests.strategies import dtstarts, rule_texts
 
 
 def _period_with_set_pos(text: str, dtstart: datetime, step: int) -> list[date]:
@@ -41,3 +45,55 @@ def test_set_pos_result_is_sorted_without_duplicates() -> None:
     days = [date(2026, 1, d) for d in (5, 12, 19)]
     assert apply_set_pos(days, (-1, 1, -3)) == [date(2026, 1, 5), date(2026, 1, 19)]
     assert apply_set_pos(days, ()) == days
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "FREQ=DAILY;BYMONTHDAY=-2,-4;BYSETPOS=-2,-4",
+        "FREQ=DAILY;BYHOUR=9,17;BYSETPOS=3",
+        "FREQ=WEEKLY;BYDAY=MO;BYSETPOS=2",
+        "FREQ=WEEKLY;BYHOUR=1;BYSETPOS=8",
+        "FREQ=MONTHLY;BYMONTHDAY=1,2;BYSETPOS=-3",
+        "FREQ=MONTHLY;BYDAY=MO;BYSETPOS=6",
+        "FREQ=YEARLY;BYYEARDAY=1;BYSETPOS=2",
+        "FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1,2;BYSETPOS=-25",
+    ],
+)
+def test_rrule_22_unreachable_positions_give_no_values_without_walking(text: str) -> None:
+    dtstart = datetime(2000, 5, 14, 5, 21)
+    rule = Rule.parse(text, dtstart=dtstart)
+    zoned = RecurrenceSet(
+        Rule.parse(text, dtstart=dtstart, tzid="Fake/EasternEurope"), provider=FakeProvider()
+    )
+    assert not plan_for(rule).set_pos_reachable()
+    with count_expanded_periods() as work:
+        assert after(rule, datetime(2001, 1, 1)) is None
+        assert list(occurrences(rule)) == []
+        assert zoned.after(datetime(2001, 1, 1)) is None
+        assert next(iter(zoned), None) is None
+    assert work.count == 0
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    text=st.sampled_from(("DAILY", "WEEKLY", "MONTHLY", "YEARLY")).flatmap(
+        lambda f: rule_texts(f, set_pos=True)
+    ),
+    dtstart=dtstarts,
+    hours=st.lists(st.integers(0, 23), max_size=2, unique=True),
+)
+def test_rrule_22_rules_judged_unreachable_have_no_value_in_any_period(
+    text: str, dtstart: datetime, hours: list[int]
+) -> None:
+    if hours:
+        text += ";BYHOUR=" + ",".join(map(str, hours))
+    plan = plan_for(Rule.parse(text, dtstart=dtstart))
+    if plan.set_pos_reachable():
+        return
+    limits = limits_for(plan)
+    for step in range(60):
+        period = period_at(plan, step)
+        assert period is not None
+        values = [v for day in expand_period(plan, period, limits) for v in plan.values_on(day)]
+        assert apply_set_pos(values, plan.by_set_pos) == []

@@ -357,3 +357,20 @@ events, and an observance UNTIL is written back in UTC (TZC-05), so parsing
 the written text gives the same observances. The differential test checks
 that a VTIMEZONE written from the five POSIX strings and read back gives the
 offsets of `PosixProvider`, and that both equal zoneinfo in 2008-2037.
+
+## D-32. BYSETPOS that no period can reach
+
+A BYSETPOS position is applied to the values of one period, so a position
+larger than the most values a period can hold never matches. Before this
+change such a rule (for example `FREQ=DAILY;BYSETPOS=2`, or
+`FREQ=WEEKLY;BYDAY=MO;BYSETPOS=2`) was empty but still expanded every period
+up to year 9999 when `after` or iteration looked for its next value, about
+14 seconds per query. `ExpansionPlan.set_pos_reachable` bounds the values of
+a period by the days of the frequency (1, 7, 31, 366), by the plain weekdays
+(1, 1, 5 or 53 times each), by BYMONTHDAY (1 or 12 times each) and by
+BYYEARDAY, times the times of day. When no position fits, the day generator
+and the jumping generator stop at once, as the sub-daily generator already
+did (D-25). The bound is never smaller than the real count, so a rule that
+has values is not affected; a property test checks that every rule judged
+unreachable has no value in its first 60 periods. The defect was found by the
+window-query properties prepared for the next commit.

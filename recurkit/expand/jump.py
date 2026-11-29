@@ -87,6 +87,8 @@ def _day_values_from(
     plan = plan_for(rule)
     bound_day = bound.date() if isinstance(bound, datetime) else bound
     start_day = start.date() if isinstance(start, datetime) else start
+    if not plan.set_pos_reachable():
+        return
     limits = limits_for(plan)
     step: int | None = first_step_ending_at_or_after(plan, max(start_day, plan.start))
     while step is not None:

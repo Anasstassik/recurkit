@@ -7,6 +7,20 @@ from typing import NamedTuple
 from recurkit.calendar_math import Weekday
 from recurkit.rule.model import Frequency, Rule, WeekdayNum
 
+_PERIOD_DAYS = {
+    Frequency.DAILY: 1,
+    Frequency.WEEKLY: 7,
+    Frequency.MONTHLY: 31,
+    Frequency.YEARLY: 366,
+}
+_WEEKDAY_REPEATS = {
+    Frequency.DAILY: 1,
+    Frequency.WEEKLY: 1,
+    Frequency.MONTHLY: 5,
+    Frequency.YEARLY: 53,
+}
+_MONTH_DAY_REPEATS = {Frequency.DAILY: 1, Frequency.MONTHLY: 1, Frequency.YEARLY: 12}
+
 
 class NthWeekday(NamedTuple):
     weekday: Weekday
@@ -32,6 +46,20 @@ class ExpansionPlan:
     @property
     def has_by_day(self) -> bool:
         return bool(self.weekdays or self.nth_weekdays)
+
+    def days_per_period(self) -> int:
+        bounds = [_PERIOD_DAYS[self.freq]]
+        if self.weekdays and not self.nth_weekdays:
+            bounds.append(len(self.weekdays) * _WEEKDAY_REPEATS[self.freq])
+        if self.by_month_day and self.freq in _MONTH_DAY_REPEATS:
+            bounds.append(len(self.by_month_day) * _MONTH_DAY_REPEATS[self.freq])
+        if self.by_year_day and self.freq is Frequency.YEARLY:
+            bounds.append(len(self.by_year_day))
+        return min(bounds)
+
+    def set_pos_reachable(self) -> bool:
+        most = self.days_per_period() * max(len(self.times), 1)
+        return not self.by_set_pos or any(abs(pos) <= most for pos in self.by_set_pos)
 
     def values_on(self, day: date) -> list[date | datetime]:
         if not self.times:
