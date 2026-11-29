@@ -5,6 +5,7 @@ import pytest
 
 from recurkit import RuleValidationError, TimeZoneError
 from recurkit.ical import Duration, Event, EventStatus, Transparency, parse_components, parse_event
+from tests.values import moment
 
 
 def _event(*lines: str) -> Event:
@@ -94,7 +95,7 @@ def test_dur_02_nominal_day_keeps_wall_clock_across_dst() -> None:
     assert nominal.length == Duration(days=1)
     assert _wall(nominal.end) == datetime(2026, 3, 29, 10)
     assert _wall(exact.end) == datetime(2026, 3, 29, 11)
-    assert nominal.end.utcoffset() == timedelta(hours=3)  # type: ignore[union-attr]
+    assert moment(nominal.end).utcoffset() == timedelta(hours=3)
     fixed = _event("UID:c", zone, "DTEND;TZID=Europe/Kyiv:20260328T113000")
     assert fixed.length == timedelta(minutes=90)
     later = fixed.end_for(datetime(2026, 3, 29, 9, tzinfo=UTC))

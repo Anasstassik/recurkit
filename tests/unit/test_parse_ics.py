@@ -5,6 +5,7 @@ import pytest
 
 from recurkit import Calendar, ICalParseError, RuleValidationError, parse_ics
 from recurkit.ical import Duration, Transparency
+from tests.values import moment, moments
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "ics"
 HEADER = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//t//EN\n"
@@ -22,8 +23,8 @@ def test_parse_ics_reads_the_design_document_example() -> None:
         "retro@recurkit.test",
     ]
     (planning,) = calendar.by_uid("planning@recurkit.test")
-    starts = list(planning.starts())
-    assert [(s.month, s.day, s.hour) for s in starts] == [  # type: ignore[union-attr]
+    starts = moments(planning.starts())
+    assert [(s.month, s.day, s.hour) for s in starts] == [
         (1, 13, 10),
         (2, 10, 10),
         (3, 10, 10),
@@ -31,7 +32,7 @@ def test_parse_ics_reads_the_design_document_example() -> None:
         (5, 12, 10),
         (6, 9, 10),
     ]
-    assert planning.end_for(starts[3]).utcoffset() == timedelta(hours=3)  # type: ignore[union-attr]
+    assert moment(planning.end_for(starts[3])).utcoffset() == timedelta(hours=3)
     assert planning.length == Duration(seconds=3600)
     (offsite,) = calendar.by_uid("offsite@recurkit.test")
     assert offsite.summary == "Offsite, Lviv"

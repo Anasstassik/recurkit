@@ -12,7 +12,9 @@ from recurkit.ical import VTimezoneProvider
 from recurkit.timezones import FakeProvider, TimeZoneProvider, ZoneInfoProvider
 
 settings.register_profile("default", deadline=None)
-settings.register_profile("ci", deadline=None, max_examples=300, print_blob=True)
+settings.register_profile(
+    "ci", deadline=None, max_examples=300, print_blob=True, derandomize=True
+)
 settings.register_profile("quick", deadline=None, max_examples=20)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 

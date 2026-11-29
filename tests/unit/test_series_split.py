@@ -5,6 +5,7 @@ import pytest
 from recurkit import Series, SeriesError, parse_ics
 from recurkit.ical import Event, format_calendar
 from recurkit.series import split
+from tests.values import moments
 
 
 def _series(rule: str = "FREQ=WEEKLY;BYDAY=MO,WE", *extra: str) -> Series:
@@ -31,7 +32,7 @@ def _at(month: int, day: int, hour: int = 17) -> datetime:
 
 
 def _starts(series: Series, high: datetime) -> list[datetime]:
-    return [i.start for i in series.between(_at(1, 1), high)]
+    return moments(i.start for i in series.between(_at(1, 1), high))
 
 
 def test_ser_06_split_keeps_every_instance_across_a_dst_change() -> None:

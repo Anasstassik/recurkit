@@ -7,6 +7,7 @@ from recurkit import RecurrenceSet, Rule, Series
 from recurkit.ical import Event
 from recurkit.series import split
 from tests.stateful.naive_series import NaiveSeries, Row
+from tests.values import moment, moments
 
 DTSTART = datetime(2026, 3, 2, 9)
 LENGTH = timedelta(minutes=45)
@@ -32,7 +33,7 @@ class SeriesMachine(RuleBasedStateMachine):
             uid="s0", start=DTSTART, length=LENGTH, summary="Class", recurrence=recurrence
         )
         self.series = [Series(master)]
-        starts = [i.start for i in self.series[0].instances()]
+        starts = moments(i.start for i in self.series[0].instances())
         self.model = NaiveSeries("s0", starts, LENGTH, "Class")
 
     def _pick(self, index: int) -> tuple[Series, datetime]:
@@ -76,7 +77,7 @@ class SeriesMachine(RuleBasedStateMachine):
     @invariant()
     def same_instances_as_the_model(self) -> None:
         rows: list[Row] = sorted(
-            (i.start, i.recurrence_id, i.uid, i.summary, i.cancelled)
+            (moment(i.start), moment(i.recurrence_id), i.uid, i.summary, i.cancelled)
             for s in self.series
             for i in s.instances(include_cancelled=True)
         )

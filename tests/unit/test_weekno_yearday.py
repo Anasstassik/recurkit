@@ -48,7 +48,7 @@ def test_by_week_no_and_by_year_day_expand_yearly() -> None:
     )
     assert last_week == [datetime(2027, 1, 1, 9), datetime(2027, 12, 31, 9)]
     whole_week = list(occurrences(Rule.parse("FREQ=YEARLY;BYWEEKNO=1;COUNT=7", dtstart=start)))
-    assert [d.day for d in whole_week] == [1, 2, 3, 4, 4, 5, 6]  # type: ignore[union-attr]
+    assert [d.day for d in whole_week] == [1, 2, 3, 4, 4, 5, 6]
     yearly_last_day = list(
         islice(occurrences(Rule.parse("FREQ=YEARLY;BYYEARDAY=-1,60", dtstart=start)), 4)
     )

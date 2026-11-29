@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from recurkit import Series, parse_ics
 from recurkit.ical import EventStatus
 from recurkit.series import load_series
+from tests.values import moment
 
 KYIV = "Europe/Kyiv"
 
@@ -50,9 +51,9 @@ def test_ser_08_thisandfuture_moves_every_later_instance_by_the_same_wall_time()
         ("04-16 11:30", "Sync v2"),
     ]
     first, second = list(series.instances())[1:3]
-    assert first.start.utcoffset() == timedelta(hours=2)
-    assert second.start.utcoffset() == timedelta(hours=3)
-    assert second.end - second.start == timedelta(minutes=30)
+    assert moment(first.start).utcoffset() == timedelta(hours=2)
+    assert moment(second.start).utcoffset() == timedelta(hours=3)
+    assert moment(second.end) - moment(second.start) == timedelta(minutes=30)
     assert second.recurrence_id == datetime(2026, 4, 2, 7, tzinfo=UTC)
     assert second.overridden and second.moved
 

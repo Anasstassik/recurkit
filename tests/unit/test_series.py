@@ -4,6 +4,7 @@ import pytest
 
 from recurkit import Series, SeriesError, parse_ics
 from recurkit.ical import Event
+from tests.values import moment
 
 MASTER = [
     "BEGIN:VEVENT",
@@ -37,7 +38,7 @@ def test_series_without_overrides_lists_the_master_instances() -> None:
     assert series.uid == "standup"
     assert repr(series) == "Series('standup', overrides=0)"
     assert [i.start for i in series.instances()] == [_at(d) for d in range(5, 10)]
-    assert all(i.end - i.start == timedelta(minutes=15) for i in series.instances())
+    assert all(moment(i.end) - moment(i.start) == timedelta(minutes=15) for i in series.instances())
 
 
 def test_ser_01_override_replaces_the_instance_with_its_recurrence_id() -> None:

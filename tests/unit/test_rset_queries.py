@@ -2,13 +2,14 @@ from datetime import UTC, date, datetime, timedelta
 
 from recurkit import RecurrenceSet, Rule
 from recurkit.timezones import FakeProvider
+from tests.values import moment, moments
 
 FAKE = FakeProvider()
 EE = "Fake/EasternEurope"
 
 
-def _wall(value: object) -> datetime:
-    return value.replace(tzinfo=None)  # type: ignore[attr-defined, no-any-return]
+def _wall(value: date | None) -> datetime:
+    return moment(value).replace(tzinfo=None)
 
 
 def test_between_merges_rdates_and_skips_exdates_in_window() -> None:
@@ -62,12 +63,12 @@ def test_bounds_of_every_kind_are_coerced() -> None:
         Rule.parse("FREQ=DAILY", dtstart=datetime(2026, 1, 1, 9), tzid=EE), provider=FAKE
     )
     hit = zoned.after(date(2026, 1, 3))
-    assert hit is not None and hit.utcoffset() == timedelta(hours=2)  # type: ignore[union-attr]
+    assert moment(hit).utcoffset() == timedelta(hours=2)
     assert _wall(hit) == datetime(2026, 1, 3, 9)
 
 
-def _walk_before(values: list[object], bound: object, inclusive: bool) -> object:
-    below = [v for v in values if v < bound or (inclusive and v == bound)]  # type: ignore[operator]
+def _walk_before(values: list[datetime], bound: datetime, inclusive: bool) -> datetime | None:
+    below = [v for v in values if v < bound or (inclusive and v == bound)]
     return below[-1] if below else None
 
 
@@ -77,7 +78,7 @@ def test_before_with_growing_windows_equals_a_walk() -> None:
     )
     early = datetime(1890, 5, 1, 12)
     rset = RecurrenceSet(rule, rdates=[early], exdates=[datetime(2024, 2, 29, 9)])
-    values = [v for v in rset.between(early, datetime(2100, 1, 1))]
+    values = moments(rset.between(early, datetime(2100, 1, 1)))
     bounds = [early, datetime(1904, 2, 29, 9), datetime(1990, 1, 1), datetime(2024, 2, 29, 9)]
     bounds += [datetime(2030, 1, 1), datetime(1800, 1, 1)]
     for bound in bounds:
@@ -116,6 +117,6 @@ def test_local_window_margin_keeps_a_summer_value_before_a_dst_fold() -> None:
     )
     rset = RecurrenceSet(rule)
     start, end = datetime(2026, 10, 24, 22, tzinfo=UTC), datetime(2026, 10, 25, 1, 10, tzinfo=UTC)
-    walk = [v for v in rset if start <= v <= end]  # type: ignore[operator]
-    assert [v.isoformat() for v in walk] == ["2026-10-25T02:30:00+02:00"]  # type: ignore[union-attr]
+    walk = [v for v in rset if start <= v <= end]
+    assert [v.isoformat() for v in walk] == ["2026-10-25T02:30:00+02:00"]
     assert list(rset.between(start, end)) == walk

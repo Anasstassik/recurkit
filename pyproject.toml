@@ -101,6 +101,8 @@ allow_indirect_imports = true
 python_version = "3.12"
 strict = true
 warn_unreachable = true
+files = ["recurkit", "tests"]
+explicit_package_bases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

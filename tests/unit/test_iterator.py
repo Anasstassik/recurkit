@@ -5,6 +5,7 @@ import pytest
 
 from recurkit import RecurrenceSet, Rule, TimeZoneError
 from recurkit.expand import Occurrence, after, before, between, is_occurrence, occurrences
+from tests.values import walls
 
 
 def _dates(text: str, dtstart: datetime | date, **kwargs: object) -> list[Occurrence]:
@@ -46,9 +47,9 @@ def test_rrule_11_until_is_inclusive() -> None:
 
 def test_rrule_16_invalid_dates_are_not_counted() -> None:
     result = _dates("FREQ=MONTHLY;COUNT=5", datetime(2026, 1, 31, 8))
-    assert [d.month for d in result] == [1, 3, 5, 7, 8]  # type: ignore[union-attr]
+    assert [d.month for d in result] == [1, 3, 5, 7, 8]
     leap = _dates("FREQ=YEARLY;COUNT=3", datetime(2024, 2, 29))
-    assert [d.year for d in leap] == [2024, 2028, 2032]  # type: ignore[union-attr]
+    assert [d.year for d in leap] == [2024, 2028, 2032]
 
 
 def test_infinite_rule_is_lazy() -> None:
@@ -101,8 +102,8 @@ def test_h3_expand_rejects_a_zoned_rule_before_iterating() -> None:
 
 
 def test_rrule_10_utc_until_of_a_zoned_rule_is_compared_as_an_instant() -> None:
-    walls = [v.replace(tzinfo=None) for v in RecurrenceSet(H3_RULE)]  # type: ignore[call-arg]
-    assert walls == [
+    found = walls(RecurrenceSet(H3_RULE))
+    assert found == [
         datetime(2026, 1, 1, 9),
         datetime(2026, 1, 2, 9),
         datetime(2026, 1, 3, 9),

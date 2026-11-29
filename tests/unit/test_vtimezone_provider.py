@@ -7,6 +7,7 @@ from recurkit.ical import VTimezoneProvider
 from recurkit.timezones import ZoneInfoProvider
 from tests.conftest import vtimezone_provider
 from tests.unit.test_ical_vtimezone import HEADER, NEW_YORK_1967
+from tests.values import moments
 
 ZONES = vtimezone_provider()
 HOUR = timedelta(hours=1)
@@ -45,7 +46,7 @@ def test_tz_03_and_tz_04_a_zoned_series_runs_on_the_vtimezone_provider() -> None
     rule = Rule.parse(
         "FREQ=DAILY;COUNT=3", dtstart=datetime(2026, 3, 28, 3, 30), tzid="Europe/Kyiv"
     )
-    values = list(RecurrenceSet(rule, provider=ZONES))
+    values = moments(RecurrenceSet(rule, provider=ZONES))
     assert [v.replace(tzinfo=None) for v in values] == [
         datetime(2026, 3, 28, 3, 30),
         datetime(2026, 3, 30, 3, 30),
@@ -75,10 +76,7 @@ def _event(uid: str, tzid: str) -> str:
 
 def _offsets(text: str) -> dict[str, list[timedelta | None]]:
     calendar = parse_ics(text)
-    return {
-        event.uid: [s.utcoffset() for s in event.starts()]  # type: ignore[union-attr]
-        for event in calendar
-    }
+    return {event.uid: [s.utcoffset() for s in moments(event.starts())] for event in calendar}
 
 
 def test_tz_04_a_vtimezone_of_the_file_wins_and_other_tzids_use_zoneinfo() -> None:

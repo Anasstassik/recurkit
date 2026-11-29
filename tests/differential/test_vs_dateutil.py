@@ -3,16 +3,23 @@ from itertools import islice
 from zoneinfo import ZoneInfo
 
 import pytest
-from dateutil.rrule import rrulestr
+from dateutil.rrule import rrule, rrulestr
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from recurkit import Frequency, RecurrenceSet, Rule
 from recurkit.expand import occurrences
 from tests.strategies import dtstarts, numbered_yearly_rule_texts, rule_texts
+from tests.values import moments
 
 HORIZON = timedelta(days=4 * 366)
 LIMIT = 40
+
+
+def _dateutil(text: str, dtstart: datetime) -> rrule:
+    parsed = rrulestr(text, dtstart=dtstart)
+    assert isinstance(parsed, rrule)
+    return parsed
 
 
 def _assert_same(text: str, dtstart: datetime) -> None:
@@ -27,7 +34,7 @@ def _assert_same(text: str, dtstart: datetime) -> None:
         if len(ours) == LIMIT:
             break
     assume(ours)
-    reference = list(rrulestr(text, dtstart=dtstart).replace(until=cutoff))[:LIMIT]
+    reference = list(_dateutil(text, dtstart).replace(until=cutoff))[:LIMIT]
     assert ours == reference, text
 
 
@@ -129,7 +136,7 @@ def test_rrule_30_sub_daily_rules_match_dateutil(text: str, times: str, dtstart:
     cutoff = dtstart + SUB_DAILY_HORIZON[rule.freq]
     ours = list(islice(occurrences(rule, until=cutoff), LIMIT))
     assume(ours)
-    reference = list(rrulestr(text + times, dtstart=dtstart).replace(until=cutoff))[:LIMIT]
+    reference = list(_dateutil(text + times, dtstart).replace(until=cutoff))[:LIMIT]
     assert ours == reference, text + times
 
 
@@ -158,16 +165,14 @@ def test_tz_03_zoned_sub_daily_rules_match_dateutil(
     assume(_exists(dtstart, zone))
     cutoff = dtstart + timedelta(hours=6)
     rset = RecurrenceSet(Rule.parse(text, dtstart=dtstart, tzid=tzid))
-    ours = list(rset.between(dtstart, cutoff))
+    ours = moments(rset.between(dtstart, cutoff))
     assume(ours)
-    reference = rrulestr(text, dtstart=dtstart.replace(tzinfo=zone)).replace(
+    reference = _dateutil(text, dtstart.replace(tzinfo=zone)).replace(
         until=cutoff.replace(tzinfo=zone)
     )
     expected = [v for v in reference if _exists(v.replace(tzinfo=None), zone)]
-    assert [v.replace(tzinfo=None) for v in ours] == [  # type: ignore[union-attr]
-        v.replace(tzinfo=None) for v in expected
-    ]
-    assert [v.utcoffset() for v in ours] == [v.utcoffset() for v in expected]  # type: ignore[union-attr]
+    assert [v.replace(tzinfo=None) for v in ours] == [v.replace(tzinfo=None) for v in expected]
+    assert [v.utcoffset() for v in ours] == [v.utcoffset() for v in expected]
 
 
 def _exists(wall: datetime, zone: ZoneInfo) -> bool:

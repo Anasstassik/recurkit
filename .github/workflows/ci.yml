@@ -24,14 +24,22 @@ jobs:
       - name: Ruff
         run: ruff check .
 
-      - name: Mypy
-        run: mypy recurkit
+      - name: Mypy for the library and the tests
+        run: mypy
 
       - name: Import layers
         run: lint-imports
 
       - name: Pytest with branch coverage
+        env:
+          HYPOTHESIS_PROFILE: ci
         run: pytest -q --cov --cov-report=term
+
+      - name: Pytest with a local time zone of UTC+2/+3
+        env:
+          HYPOTHESIS_PROFILE: ci
+          TZ: Europe/Kyiv
+        run: pytest -q -p no:cacheprovider
 
       - name: CLI smoke test
         run: recurkit expand tests/data/ics/team.ics --from 2026-01-01 --to 2026-03-31 --tz Europe/Kyiv

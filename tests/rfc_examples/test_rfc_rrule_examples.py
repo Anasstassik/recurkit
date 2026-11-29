@@ -4,6 +4,7 @@ import pytest
 
 from recurkit import RecurrenceSet, Rule
 from tests.rfc_examples.data import EXAMPLES, RfcExample
+from tests.values import walls
 
 
 def _by_freq(freq: str) -> list[RfcExample]:
@@ -16,7 +17,7 @@ def _check(example: RfcExample) -> None:
     values = RecurrenceSet(rule).occurrences()
     if rule.is_infinite:
         values = islice(values, len(expected))
-    assert [v.replace(tzinfo=None) for v in values] == expected  # type: ignore[call-arg]
+    assert walls(values) == expected
 
 
 @pytest.mark.parametrize("example", _by_freq("DAILY"), ids=lambda e: e.title)

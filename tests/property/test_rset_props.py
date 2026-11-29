@@ -10,6 +10,7 @@ from recurkit.expand import Occurrence, occurrences
 from recurkit.recurrence_set import ValueKind
 from recurkit.timezones import FakeProvider
 from tests.strategies import FAKE_ZONES, dtstarts, explicit_datetimes, rule_texts
+from tests.values import moment
 
 FAKE = FakeProvider()
 any_rule = st.sampled_from(("DAILY", "WEEKLY", "MONTHLY", "YEARLY")).flatmap(
@@ -115,13 +116,13 @@ def test_pp1_zoned_sub_daily_queries_equal_a_walk(
     rset = RecurrenceSet(Rule.parse(text, dtstart=dtstart, tzid=tzid), provider=FAKE)
     low = datetime(2026, 1, 2, tzinfo=UTC) + timedelta(days=day)
     high = low + timedelta(hours=hours)
-    walk = list(takewhile(lambda v: v <= high, rset._values(None, high)))  # type: ignore[operator]
-    inside = [v for v in walk if low <= v <= high]  # type: ignore[operator]
+    walk = list(takewhile(lambda v: v <= high, rset._values(None, high)))
+    inside = [v for v in walk if low <= v <= high]
     assert list(rset.between(low, high)) == inside
-    following = next((v for v in walk if v > low), None)  # type: ignore[operator]
+    following = next((v for v in walk if v > low), None)
     if following is not None:
         assert rset.after(low) == following
-    below = [v for v in walk if v < high]  # type: ignore[operator]
+    below = [v for v in walk if v < high]
     assert rset.before(high) == (below[-1] if below else None)
 
 
@@ -156,15 +157,15 @@ def test_tz_03_zoned_sub_daily_values_exist_increase_and_follow_the_rule(
     rule = Rule.parse(text + (f";COUNT={count}" if count else ""), dtstart=dtstart, tzid=tzid)
     end = dtstart + timedelta(hours=8)
     rset = RecurrenceSet(rule, provider=FAKE)
-    values = list(takewhile(lambda v: v.replace(tzinfo=None) <= end, rset))  # type: ignore[union-attr]
+    values = list(takewhile(lambda v: v.replace(tzinfo=None) <= end, map(moment, rset)))
     start = FAKE.localize(tzid, dtstart)
-    assert all(a < b for a, b in pairwise(values))  # type: ignore[operator]
-    assert not values or values[0] >= start  # type: ignore[operator]
-    later = [v.replace(tzinfo=None) for v in values if v != start]  # type: ignore[union-attr]
+    assert all(a < b for a, b in pairwise(values))
+    assert not values or values[0] >= start
+    later = [v.replace(tzinfo=None) for v in values if v != start]
     floating = replace(rule, tzid=None, count=None)
-    walls = takewhile(lambda v: v <= end, occurrences(floating))  # type: ignore[operator]
+    walls = takewhile(lambda v: v <= end, map(moment, occurrences(floating)))
     first = start.replace(tzinfo=None)
-    expected = [w for w in walls if w > first and FAKE.exists(tzid, w)]  # type: ignore[operator]
+    expected = [w for w in walls if w > first and FAKE.exists(tzid, w)]
     assert later == expected[: len(later)]
     assert later == expected or len(values) == count
     assert count is None or len(values) <= count

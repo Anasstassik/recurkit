@@ -8,6 +8,7 @@ from recurkit import Rule
 from recurkit.expand import Occurrence, occurrences
 from tests.property.naive import aligned_with_interval, each_day, matches
 from tests.strategies import dtstarts, rule_texts
+from tests.values import moments
 
 FREQS = ("DAILY", "WEEKLY", "MONTHLY", "YEARLY")
 any_rule = st.sampled_from(FREQS).flatmap(lambda f: rule_texts(f, set_pos=True, wkst=True))
@@ -23,7 +24,7 @@ def _within(rule: Rule, end: datetime) -> list[Occurrence]:
 @given(text=any_rule, dtstart=dtstarts)
 def test_p1_occurrences_strictly_increase(text: str, dtstart: datetime) -> None:
     values = _within(Rule.parse(text, dtstart=dtstart), dtstart + WINDOW)
-    assert all(a < b for a, b in pairwise(values))  # type: ignore[operator]
+    assert all(a < b for a, b in pairwise(values))
 
 
 @settings(max_examples=150, deadline=None)
@@ -37,7 +38,7 @@ def test_p2_generator_matches_independent_definition(text: str, dtstart: datetim
         if matches(rule, d) and aligned_with_interval(rule, d)
     }
     end = datetime.combine(last, dtstart.time())
-    actual = {value.date() for value in occurrences(rule, until=end)}  # type: ignore[union-attr]
+    actual = {value.date() for value in moments(occurrences(rule, until=end))}
     assert actual == expected
 
 
@@ -57,7 +58,7 @@ def test_p4_until_is_an_inclusive_filter(text: str, dtstart: datetime, days: int
     bounded = Rule.parse(f"{text};UNTIL={until:%Y%m%dT%H%M%S}", dtstart=dtstart)
     expected = _within(Rule.parse(text, dtstart=dtstart), until)
     assert list(occurrences(bounded)) == expected
-    assert all(v <= until for v in expected)  # type: ignore[operator]
+    assert all(v <= until for v in expected)
 
 
 @settings(max_examples=100, deadline=None)

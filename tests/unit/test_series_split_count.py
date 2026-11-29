@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from recurkit import Series, parse_ics
 from recurkit.ical import format_calendar
 from recurkit.series import split
+from tests.values import moments
 
 
 def _series(rule: str, *extra: str) -> Series:
@@ -29,7 +30,7 @@ def _at(month: int, day: int) -> datetime:
 
 
 def _starts(series: Series) -> list[datetime]:
-    return [i.start for i in series.instances()]
+    return moments(i.start for i in series.instances())
 
 
 def test_ser_07_count_is_shared_between_the_two_parts() -> None:

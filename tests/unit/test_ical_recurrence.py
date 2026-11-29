@@ -6,10 +6,7 @@ import pytest
 from recurkit import ICalParseError, RuleSyntaxError, RuleValidationError
 from recurkit.ical import parse_recurrence
 from recurkit.timezones import FakeProvider
-
-
-def _walls(values: list[object]) -> list[datetime]:
-    return [v.replace(tzinfo=None) for v in values]  # type: ignore[attr-defined]
+from tests.values import moments, walls
 
 
 def test_dt_01_three_forms_of_dtstart() -> None:
@@ -18,8 +15,8 @@ def test_dt_01_three_forms_of_dtstart() -> None:
     utc = parse_recurrence("DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=1")
     assert list(utc) == [datetime(2026, 1, 1, 9, tzinfo=UTC)]
     zoned = parse_recurrence("DTSTART;TZID=Europe/Kyiv:20260101T090000\nRRULE:FREQ=DAILY;COUNT=1")
-    (value,) = list(zoned)
-    assert value.utcoffset() == timedelta(hours=2)  # type: ignore[union-attr]
+    (value,) = moments(zoned)
+    assert value.utcoffset() == timedelta(hours=2)
     assert zoned.tzid == "Europe/Kyiv"
 
 
@@ -30,7 +27,7 @@ EXDATE;TZID=Europe/Kyiv:20260310T100000,20260414T100000
 RDATE;TZID=Europe/Kyiv:20260320T120000
 RDATE:20260701T070000Z
 SUMMARY:Planning\\, monthly"""
-    assert _walls(list(parse_recurrence(text))) == [
+    assert walls(list(parse_recurrence(text))) == [
         datetime(2026, 1, 13, 10),
         datetime(2026, 2, 10, 10),
         datetime(2026, 3, 20, 12),
@@ -52,7 +49,7 @@ def test_all_day_series_and_values_in_another_zone() -> None:
         "EXDATE;TZID=Fake/UTC:20260102T080000",
         provider=fake,
     )
-    assert _walls(list(other_zone)) == [datetime(2026, 1, 1, 10)]
+    assert walls(list(other_zone)) == [datetime(2026, 1, 1, 10)]
 
 
 @pytest.mark.parametrize(

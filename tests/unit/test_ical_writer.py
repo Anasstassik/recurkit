@@ -16,6 +16,7 @@ from recurkit.ical import (
     unfold,
 )
 from recurkit.timezones import FakeProvider
+from tests.values import moments
 
 
 def test_ical_01_fold_at_75_octets_and_unfold_restores() -> None:
@@ -179,7 +180,7 @@ def test_utc_series_stores_explicit_values_from_other_zones_in_utc() -> None:
     rule = Rule.parse("FREQ=WEEKLY;COUNT=2", dtstart=datetime(2026, 1, 5, 9, tzinfo=UTC))
     rset = RecurrenceSet(rule, rdates=[kyiv], exdates=[kyiv + timedelta(days=5, hours=-3)])
     assert rset.rdates == (datetime(2026, 1, 7, 10, tzinfo=UTC),)
-    assert all(value.utcoffset() == timedelta(0) for value in rset)
+    assert all(value.utcoffset() == timedelta(0) for value in moments(rset))
     assert "RDATE:20260107T100000Z" in format_recurrence(rset)
     assert "EXDATE:20260112T070000Z" in format_recurrence(rset)
 

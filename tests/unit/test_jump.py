@@ -23,9 +23,9 @@ def test_query_far_from_dtstart_starts_at_the_window() -> None:
         if value >= datetime(2496, 1, 1)
     ]
     assert window == linear
-    assert all(value.weekday() in (1, 3) for value in window)  # type: ignore[union-attr]
+    assert all(value.weekday() in (1, 3) for value in window)
     first = next(occurrences_from(rule, datetime(2496, 1, 1)))
-    assert first <= window[0]  # type: ignore[operator]
+    assert first <= window[0]
 
 
 def test_by_month_limit_skips_empty_periods_arithmetically() -> None:

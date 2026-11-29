@@ -5,6 +5,7 @@ import pytest
 
 from recurkit.ical import parse_recurrence
 from tests.rfc_examples.data import EXAMPLES, RfcExample
+from tests.values import walls
 
 
 def _ics(example: RfcExample) -> str:
@@ -21,10 +22,10 @@ def test_rfc_examples_as_ics_text_in_new_york(example: RfcExample) -> None:
     rset = parse_recurrence(_ics(example))
     expected = example.expected_datetimes()
     values = list(islice(rset, len(expected) + 1))
-    walls = [v.replace(tzinfo=None) for v in values]  # type: ignore[call-arg]
-    assert walls[: len(expected)] == expected
+    found = walls(values)
+    assert found[: len(expected)] == expected
     if not rset.rule.is_infinite:
-        assert len(walls) == len(expected)
+        assert len(found) == len(expected)
 
 
 def test_rfc_rdate_and_exdate_property_examples() -> None:
@@ -38,8 +39,8 @@ def test_rfc_rdate_and_exdate_property_examples() -> None:
             "EXDATE:19970721T123000Z",
         ]
     )
-    walls = [v.replace(tzinfo=None) for v in parse_recurrence(text)]  # type: ignore[call-arg]
-    assert walls == [
+    found = walls(parse_recurrence(text))
+    assert found == [
         datetime(1997, 1, 1, 13),
         datetime(1997, 1, 20, 2),
         datetime(1997, 7, 14, 8, 30),

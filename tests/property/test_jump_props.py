@@ -25,9 +25,9 @@ def test_p7_jumping_queries_equal_naive_walk(
     rule = Rule.parse(text, dtstart=dtstart)
     start = dtstart + timedelta(days=offset, hours=5)
     end = start + timedelta(days=length)
-    walk = [v for v in occurrences(rule, until=end) if v >= start]  # type: ignore[operator]
+    walk = [v for v in occurrences(rule, until=end) if v >= start]
     assert list(between(rule, start, end)) == walk
-    following = next((v for v in occurrences(rule, until=end) if v > start), None)  # type: ignore[operator]
+    following = next((v for v in occurrences(rule, until=end) if v > start), None)
     assert after(rule, start, until=end) == following
 
 
@@ -51,9 +51,9 @@ def test_p7_sub_daily_window_queries_equal_a_walk(
     unit = timedelta(seconds=SUB_DAILY_UNIT[rule.freq.value] * rule.interval)
     start = dtstart + unit * offset + timedelta(seconds=1)
     end = start + unit * length
-    walk = [v for v in occurrences(rule, until=end) if v >= start]  # type: ignore[operator]
+    walk = [v for v in occurrences(rule, until=end) if v >= start]
     assert list(between(rule, start, end)) == walk
-    following = next((v for v in occurrences(rule, until=end) if v > start), None)  # type: ignore[operator]
+    following = next((v for v in occurrences(rule, until=end) if v > start), None)
     assert after(rule, start, until=end) == following
-    earlier = [v for v in occurrences(rule, until=end) if v < end]  # type: ignore[operator]
+    earlier = [v for v in occurrences(rule, until=end) if v < end]
     assert before(rule, end) == (earlier[-1] if earlier else None)

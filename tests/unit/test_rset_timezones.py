@@ -4,6 +4,7 @@ import pytest
 
 from recurkit import RecurrenceSet, Rule, TimeZoneError
 from recurkit.timezones import FakeProvider
+from tests.values import moment, moments, walls
 
 FAKE = FakeProvider()
 EE = "Fake/EasternEurope"
@@ -14,19 +15,15 @@ def _rset(text: str, dtstart: datetime, **kwargs: object) -> RecurrenceSet:
     return RecurrenceSet(rule, provider=FAKE, **kwargs)  # type: ignore[arg-type]
 
 
-def _walls(values: list[object]) -> list[datetime]:
-    return [v.replace(tzinfo=None) for v in values]  # type: ignore[attr-defined]
-
-
 def test_tz_03_rule_instance_in_gap_is_dropped_and_not_counted() -> None:
-    values = list(_rset("FREQ=DAILY;COUNT=3", datetime(2026, 3, 28, 3, 30)))
-    assert _walls(values) == [
+    values = moments(_rset("FREQ=DAILY;COUNT=3", datetime(2026, 3, 28, 3, 30)))
+    assert walls(values) == [
         datetime(2026, 3, 28, 3, 30),
         datetime(2026, 3, 30, 3, 30),
         datetime(2026, 3, 31, 3, 30),
     ]
-    assert values[0].utcoffset() == timedelta(hours=2)  # type: ignore[union-attr]
-    assert values[1].utcoffset() == timedelta(hours=3)  # type: ignore[union-attr]
+    assert values[0].utcoffset() == timedelta(hours=2)
+    assert values[1].utcoffset() == timedelta(hours=3)
 
 
 def test_tz_02_explicit_dtstart_and_rdate_in_gap_are_shifted() -> None:
@@ -37,7 +34,7 @@ def test_tz_02_explicit_dtstart_and_rdate_in_gap_are_shifted() -> None:
             rdates=[datetime(2027, 3, 28, 3, 15)],
         )
     )
-    assert _walls(values) == [
+    assert walls(values) == [
         datetime(2026, 3, 29, 4, 30),
         datetime(2027, 3, 28, 4, 15),
         datetime(2027, 3, 29, 3, 30),
@@ -45,10 +42,10 @@ def test_tz_02_explicit_dtstart_and_rdate_in_gap_are_shifted() -> None:
 
 
 def test_tz_01_instance_in_fold_is_the_first_occurrence() -> None:
-    values = list(_rset("FREQ=DAILY;COUNT=2", datetime(2026, 10, 24, 3, 30)))
+    values = moments(_rset("FREQ=DAILY;COUNT=2", datetime(2026, 10, 24, 3, 30)))
     fold = values[1]
-    assert fold.replace(tzinfo=None) == datetime(2026, 10, 25, 3, 30)  # type: ignore[call-arg]
-    assert fold.astimezone(UTC) == datetime(2026, 10, 25, 0, 30, tzinfo=UTC)  # type: ignore[union-attr]
+    assert fold.replace(tzinfo=None) == datetime(2026, 10, 25, 3, 30)
+    assert fold.astimezone(UTC) == datetime(2026, 10, 25, 0, 30, tzinfo=UTC)
 
 
 def test_exdate_is_compared_as_utc_instant() -> None:
@@ -57,7 +54,7 @@ def test_exdate_is_compared_as_utc_instant() -> None:
         datetime(2026, 11, 16, 10),
         exdates=[datetime(2026, 11, 16, 8, tzinfo=UTC), datetime(2026, 11, 17, 10)],
     )
-    assert _walls(list(rset)) == [datetime(2026, 11, 18, 10)]
+    assert walls(list(rset)) == [datetime(2026, 11, 18, 10)]
     other = _rset(
         "FREQ=DAILY;COUNT=1",
         datetime(2026, 11, 16, 10),
@@ -69,8 +66,8 @@ def test_exdate_is_compared_as_utc_instant() -> None:
         datetime(2026, 11, 16, 10),
         rdates=[datetime(2026, 11, 16, 9, tzinfo=timezone(timedelta(hours=1)))],
     )
-    assert aware_rdate.rdates[0].utcoffset() == timedelta(hours=2)  # type: ignore[union-attr]
-    assert _walls(list(aware_rdate)) == [datetime(2026, 11, 16, 10)]
+    assert moment(aware_rdate.rdates[0]).utcoffset() == timedelta(hours=2)
+    assert walls(list(aware_rdate)) == [datetime(2026, 11, 16, 10)]
 
 
 def test_utc_until_and_unknown_zone() -> None:
@@ -83,7 +80,7 @@ def test_utc_until_and_unknown_zone() -> None:
     kyiv = RecurrenceSet(
         Rule.parse("FREQ=DAILY;COUNT=1", dtstart=datetime(2026, 7, 1, 9), tzid="Europe/Kyiv")
     )
-    assert next(iter(kyiv)).utcoffset() == timedelta(hours=3)  # type: ignore[union-attr]
+    assert moment(next(iter(kyiv))).utcoffset() == timedelta(hours=3)
 
 
 @pytest.mark.parametrize(

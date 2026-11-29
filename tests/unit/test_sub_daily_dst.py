@@ -2,15 +2,16 @@ from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 from recurkit import RecurrenceSet, Rule
+from tests.values import moments
 
 BERLIN = "Europe/Berlin"
 
 
 def _walls(text: str, dtstart: datetime) -> list[tuple[str, timedelta | None]]:
     rset = RecurrenceSet(Rule.parse(text, dtstart=dtstart, tzid=BERLIN))
-    values = list(rset)
-    assert all(a < b for a, b in pairwise(values))  # type: ignore[operator]
-    return [(v.strftime("%d %H:%M"), v.utcoffset()) for v in values]  # type: ignore[union-attr]
+    values = moments(rset)
+    assert all(a < b for a, b in pairwise(values))
+    return [(v.strftime("%d %H:%M"), v.utcoffset()) for v in values]
 
 
 SUMMER, WINTER = timedelta(hours=2), timedelta(hours=1)

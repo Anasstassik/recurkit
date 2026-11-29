@@ -9,6 +9,7 @@ from recurkit import RecurrenceSet, Rule
 from recurkit.expand import Occurrence, occurrences
 from recurkit.timezones import FakeProvider, TimeZoneProvider, ZoneInfoProvider
 from tests.strategies import FAKE_ZONES, dtstarts, explicit_datetimes, rule_texts
+from tests.values import moments
 
 FAKE = FakeProvider()
 ZONEINFO = ZoneInfoProvider()
@@ -48,9 +49,9 @@ def bounded_sets(draw: st.DrawFn) -> RecurrenceSet:
         )
         text += f";UNTIL={until:%Y%m%dT%H%M%S}" + ("" if kind == "floating" else "Z")
     rule = Rule.parse(text, dtstart=start, tzid=tzid)
-    shift = (lambda v: v) if kind == "floating" else (lambda v: v.replace(tzinfo=UTC))
-    rdates = [shift(v) for v in draw(explicit_datetimes(dtstart, 300))]
-    exdates = [shift(v) for v in draw(explicit_datetimes(dtstart, 300))]
+    zone = None if kind == "floating" else UTC
+    rdates = [v.replace(tzinfo=zone) for v in draw(explicit_datetimes(dtstart, 300))]
+    exdates = [v.replace(tzinfo=zone) for v in draw(explicit_datetimes(dtstart, 300))]
     window = RecurrenceSet(rule, provider=FAKE).between(start, start + HORIZON)
     generated = list(islice(window, 20))
     if generated:
@@ -216,6 +217,6 @@ def test_p8_every_rule_value_is_in_the_set_and_back(
     expected = {v for v in expected if v >= first and v.replace(tzinfo=None) <= end}
     assert set(values) == expected
     assert len(values) == len(set(values))
-    for value in values:
+    for value in moments(values):
         wall = provider.to_local(tzid, value)
         assert wall in walls or value == first

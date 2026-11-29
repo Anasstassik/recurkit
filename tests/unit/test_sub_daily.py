@@ -5,6 +5,7 @@ import pytest
 
 from recurkit import Frequency, RecurrenceSet, Rule, RuleValidationError, describe
 from recurkit.expand import after, between, count_expanded_periods, occurrences
+from tests.values import moments
 
 START = datetime(2026, 1, 5, 9, 7, 3)
 
@@ -80,7 +81,7 @@ def test_window_queries_jump_to_the_window_of_a_sub_daily_rule() -> None:
 
 def test_utc_and_zoned_sub_daily_series() -> None:
     utc = Rule.parse("FREQ=HOURLY;COUNT=2", dtstart=START.replace(tzinfo=UTC))
-    assert [v.utcoffset() for v in RecurrenceSet(utc)] == [timedelta(0), timedelta(0)]  # type: ignore[union-attr]
+    assert [v.utcoffset() for v in moments(RecurrenceSet(utc))] == [timedelta(0), timedelta(0)]
     zoned = Rule.parse("FREQ=HOURLY;INTERVAL=12;COUNT=2", dtstart=START, tzid="Europe/Kyiv")
     assert [f"{v:%H:%M}" for v in RecurrenceSet(zoned)] == ["09:07", "21:07"]
 
