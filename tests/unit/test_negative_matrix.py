@@ -1,0 +1,288 @@
+import io
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from recurkit import (
+    ICalParseError,
+    RecurKitError,
+    RecurrenceSet,
+    Rule,
+    RuleSyntaxError,
+    RuleValidationError,
+    Series,
+    SeriesError,
+    TimeZoneError,
+    parse_ics,
+    parse_recurrence,
+)
+from recurkit import expand as ex
+from recurkit.cli import main
+from recurkit.timezones import FakeProvider
+
+FAKE = FakeProvider()
+DAILY = "FREQ=DAILY;COUNT=3"
+START = datetime(2026, 1, 1, 9)
+FLOATING = RecurrenceSet(Rule.parse(DAILY, dtstart=START))
+UTC_SET = RecurrenceSet(Rule.parse(DAILY, dtstart=START.replace(tzinfo=UTC)))
+ZONED = RecurrenceSet(Rule.parse(DAILY, dtstart=START, tzid="Fake/EasternEurope"), provider=FAKE)
+ALL_DAY = RecurrenceSet(Rule.parse(DAILY, dtstart=START.date()))
+HEAD = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:x\nBEGIN:VEVENT\nUID:a\n"
+TAIL = "END:VEVENT\nEND:VCALENDAR\n"
+AWARE = datetime(2026, 1, 2, tzinfo=UTC)
+NAIVE = datetime(2026, 1, 2)
+Query = Callable[[RecurrenceSet, datetime], object]
+QUERIES: list[Query] = [
+    lambda rset, moment: list(rset.between(moment, moment + timedelta(days=5))),
+    lambda rset, moment: rset.after(moment),
+    lambda rset, moment: rset.before(moment),
+]
+
+
+def _event(*lines: str) -> str:
+    return HEAD + "".join(line + "\n" for line in lines) + TAIL
+
+
+def _series() -> Series:
+    lines = ("DTSTART:20260105T090000Z", "DURATION:PT15M", "RRULE:FREQ=DAILY;COUNT=5")
+    (master,) = parse_ics(_event(*lines))
+    return Series.from_event(master)
+
+
+@pytest.mark.parametrize("query", QUERIES)
+@pytest.mark.parametrize(("rset", "bound"), [(FLOATING, AWARE), (UTC_SET, NAIVE)])
+def test_queries_reject_a_bound_of_another_kind(
+    rset: RecurrenceSet, bound: datetime, query: Query
+) -> None:
+    with pytest.raises(TypeError, match="both be naive or both be aware"):
+        query(rset, bound)
+
+
+@pytest.mark.parametrize("query", QUERIES)
+def test_queries_accept_dates_naive_times_and_other_offsets_where_they_mean_one_moment(
+    query: Query,
+) -> None:
+    kyiv = datetime(2026, 1, 2, 9, tzinfo=timezone(timedelta(hours=2)))
+    assert query(ZONED, NAIVE.replace(hour=9)) == query(ZONED, kyiv)
+    assert query(ZONED, kyiv) == query(ZONED, kyiv.astimezone(timezone(timedelta(hours=-7))))
+    assert list(ALL_DAY.between(datetime(2026, 1, 1, 23), date(2026, 1, 9))) == list(
+        ALL_DAY.between(date(2026, 1, 1), date(2026, 1, 9))
+    )
+    assert query(ALL_DAY, datetime(2026, 1, 2, 12)) == query(ALL_DAY, datetime(2026, 1, 2))
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: list(FLOATING.between(datetime(2026, 2, 1), datetime(2026, 1, 1))),
+        lambda: list(ZONED.between(datetime(2026, 2, 1), datetime(2026, 1, 1))),
+        lambda: list(ex.between(FLOATING.rule, datetime(2026, 2, 1), datetime(2026, 1, 1))),
+        lambda: list(
+            _series().between(datetime(2026, 2, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC))
+        ),
+    ],
+)
+def test_a_reversed_window_is_a_value_error_everywhere(call: Callable[[], object]) -> None:
+    with pytest.raises(ValueError, match="end of the window is before its start"):
+        call()
+
+
+def test_an_empty_window_is_allowed_and_inclusive_only_when_asked() -> None:
+    moment = datetime(2026, 1, 2, 9)
+    assert list(FLOATING.between(moment, moment)) == [moment]
+    assert list(FLOATING.between(moment, moment, inclusive=False)) == []
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: list(ex.occurrences(ZONED.rule)),
+        lambda: list(ex.between(ZONED.rule, NAIVE, NAIVE + timedelta(days=3))),
+        lambda: ex.after(ZONED.rule, NAIVE),
+        lambda: ex.before(ZONED.rule, NAIVE),
+    ],
+)
+def test_expand_refuses_a_zoned_rule(call: Callable[[], object]) -> None:
+    with pytest.raises(TimeZoneError, match="local time only") as caught:
+        call()
+    assert caught.value.tzid == "Fake/EasternEurope"
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: RecurrenceSet(
+            Rule.parse(DAILY, dtstart=START, tzid="Mars/Base"), provider=FakeProvider()
+        ),
+        lambda: RecurrenceSet(Rule.parse(DAILY, dtstart=START, tzid="Mars/Base")),
+        lambda: parse_ics(_event("DTSTART;TZID=Mars/Base:20260101T090000")),
+        lambda: FAKE.utc_offset("Mars/Base", AWARE),
+        lambda: FAKE.localize("Mars/Base", NAIVE),
+    ],
+)
+def test_tz_04_unknown_tzid_is_a_time_zone_error_at_every_entry_point(
+    call: Callable[[], object],
+) -> None:
+    with pytest.raises(TimeZoneError, match="unknown time zone") as caught:
+        call()
+    assert caught.value.tzid == "Mars/Base"
+
+
+@pytest.mark.parametrize(
+    ("rset", "value"),
+    [
+        (FLOATING, date(2026, 1, 5)),
+        (FLOATING, datetime(2026, 1, 5, tzinfo=UTC)),
+        (UTC_SET, datetime(2026, 1, 5)),
+        (ALL_DAY, datetime(2026, 1, 5, 3)),
+    ],
+)
+def test_rset_04_rdate_and_exdate_of_another_kind_are_rejected(
+    rset: RecurrenceSet, value: date
+) -> None:
+    builds: list[Callable[[], object]] = [
+        lambda: RecurrenceSet(rset.rule, rdates=[value]),
+        lambda: RecurrenceSet(rset.rule, exdates=[value]),
+    ]
+    for build in builds:
+        with pytest.raises(RuleValidationError) as caught:
+            build()
+        assert caught.value.requirement_id == "RSET-04"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "DTSTART:20260101T090000-0800",
+        "RDATE:20260105T090000-0800",
+        "EXDATE:20260105T090000+0100",
+        "RECURRENCE-ID:20260102T090000+0000",
+    ],
+)
+def test_dt_03_a_utc_offset_in_a_value_is_rejected_with_the_event_line(line: str) -> None:
+    lines = ["DTSTART:20260101T090000", "RRULE:FREQ=DAILY;COUNT=3", line]
+    if line.startswith("DTSTART"):
+        lines = [line]
+    with pytest.raises(RuleValidationError) as caught:
+        parse_ics(_event(*lines))
+    assert caught.value.requirement_id == "DT-03"
+    assert "in VEVENT on line 4" in caught.value.__notes__
+
+
+@pytest.mark.parametrize(
+    ("line", "requirement_id"),
+    [
+        ("DTSTART;TZID=Europe/Kyiv:20260101T090000Z", "DT-02"),
+        ("DTSTART;VALUE=DATE;TZID=Europe/Kyiv:20260101", "DT-04"),
+    ],
+)
+def test_dt_02_and_dt_04_tzid_with_utc_or_date_is_rejected(line: str, requirement_id: str) -> None:
+    with pytest.raises(RuleValidationError) as caught:
+        parse_ics(_event(line))
+    assert caught.value.requirement_id == requirement_id
+
+
+@pytest.mark.parametrize(
+    ("text", "position"),
+    [("FREQ=DAILY;BYDAY=XX", 17), ("FREQ=DAILY;;COUNT=2", 11), ("FREQ=SOMETIMES", 5)],
+)
+def test_syntax_errors_carry_the_position_in_the_rule_and_the_ics_line(
+    text: str, position: int
+) -> None:
+    with pytest.raises(RuleSyntaxError) as direct:
+        Rule.parse(text, dtstart=START)
+    assert direct.value.position == position
+    with pytest.raises(RuleSyntaxError) as in_file:
+        parse_ics(_event("DTSTART:20260101T090000", f"RRULE:{text}"))
+    assert in_file.value.position == position
+    assert in_file.value.__notes__ == ["in RRULE on line 7", "in VEVENT on line 4"]
+
+
+@pytest.mark.parametrize(
+    ("text", "requirement_id"),
+    [
+        ("FREQ=DAILY;COUNT=2;UNTIL=20260102T000000", "RRULE-07"),
+        ("FREQ=DAILY;UNTIL=20260102", "RRULE-08"),
+        ("FREQ=DAILY;UNTIL=20260102T000000Z", "RRULE-09"),
+        ("FREQ=DAILY;INTERVAL=0", "RRULE-05"),
+        ("FREQ=DAILY;BYSETPOS=1", "RRULE-15"),
+    ],
+)
+def test_invalid_rules_name_the_requirement_at_every_entry_point(
+    text: str, requirement_id: str
+) -> None:
+    calls: list[Callable[[], object]] = [
+        lambda: Rule.parse(text, dtstart=START),
+        lambda: parse_ics(_event("DTSTART:20260101T090000", f"RRULE:{text}")),
+        lambda: parse_recurrence(f"DTSTART:20260101T090000\nRRULE:{text}\n"),
+    ]
+    for call in calls:
+        with pytest.raises(RuleValidationError) as caught:
+            call()
+        assert caught.value.requirement_id == requirement_id
+
+
+def test_ical_errors_point_at_the_line() -> None:
+    with pytest.raises(ICalParseError) as kind:
+        parse_ics(_event("DTSTART:20260101T090000", "RDATE;VALUE=DATE:20260105"))
+    assert kind.value.line == 7
+    with pytest.raises(ICalParseError, match="RRULE is required"):
+        parse_recurrence("DTSTART:20260101T090000\n")
+
+
+@pytest.mark.parametrize(
+    ("dtstart", "tzid"),
+    [(datetime(9999, 12, 31, 23, 59), None), (datetime(9999, 12, 31, 22), "Fake/Plus0530")],
+)
+def test_calendar_edges_end_quietly_at_year_9999(dtstart: datetime, tzid: str | None) -> None:
+    rset = RecurrenceSet(Rule.parse("FREQ=YEARLY", dtstart=dtstart, tzid=tzid), provider=FAKE)
+    (only,) = list(rset)
+    assert isinstance(only, datetime)
+    assert only.replace(tzinfo=None) == dtstart
+    assert rset.after(only) is None
+    assert rset.before(only) is None
+    if tzid is None:
+        assert rset.after(datetime.max) is None
+        assert rset.before(datetime.min) is None
+
+
+def test_a_zoned_start_before_year_1_in_utc_is_a_time_zone_error() -> None:
+    rule = Rule.parse("FREQ=DAILY;COUNT=2", dtstart=datetime(1, 1, 1, 0, 30), tzid="Fake/Plus0530")
+    with pytest.raises(TimeZoneError, match="years 1 to 9999"):
+        list(RecurrenceSet(rule, provider=FAKE))
+
+
+@pytest.mark.parametrize(
+    "recurrence_id",
+    [
+        datetime(2026, 1, 5, 10, tzinfo=UTC),
+        datetime(2026, 1, 5, 9),
+        date(2026, 1, 5),
+        datetime(2026, 1, 20, 9, tzinfo=UTC),
+    ],
+)
+def test_series_edits_of_a_missing_instance_are_series_errors(recurrence_id: date) -> None:
+    series = _series()
+    assert series.instance(recurrence_id) is None
+    for edit in (series.cancel, series.restore, series.override):
+        with pytest.raises(SeriesError, match="is not an instance of a") as caught:
+            edit(recurrence_id)
+        assert caught.value.uid == "a"
+
+
+def test_cli_reports_library_errors_with_their_place_and_exit_code(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.ics"
+    broken.write_text(_event("DTSTART:20260101T090000", "RRULE:FREQ=DAILY;BYDAY=XX"), "utf-8")
+    out, err = io.StringIO(), io.StringIO()
+    code = main(
+        ["expand", str(broken), "--from", "2026-01-01", "--to", "2026-01-05"], out=out, err=err
+    )
+    assert code == 1
+    assert out.getvalue() == ""
+    message = err.getvalue()
+    assert "BYDAY: 'XX' is not a weekday (at position 17)" in message
+    assert "in RRULE on line 7" in message
+    assert str(broken) in message
+    assert issubclass(RuleSyntaxError, RecurKitError)
