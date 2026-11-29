@@ -26,3 +26,6 @@ coverage.xml
 .idea/
 .vscode/
 .DS_Store
+
+# Mutation testing
+mutants/

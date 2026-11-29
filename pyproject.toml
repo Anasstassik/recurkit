@@ -26,6 +26,7 @@ dev = [
     "mypy>=1.11",
     "pygount>=1.8",
     "import-linter>=2.0",
+    "mutmut>=3.9,<4; sys_platform != 'win32'",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -108,7 +109,33 @@ explicit_package_bases = true
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--strict-markers --import-mode=importlib"
-markers = ["perf: cost checks (memory, expanded periods) rather than behaviour"]
+markers = [
+    "perf: cost checks (memory, expanded periods) rather than behaviour",
+    "process: starts the command line tool as a separate process",
+]
+
+[tool.mutmut]
+source_paths = ["recurkit/"]
+also_copy = ["docs/"]
+do_not_mutate = [
+    "recurkit/__init__.py",
+    "recurkit/*/__init__.py",
+    "recurkit/errors.py",
+    "recurkit/cli.py",
+    "recurkit/__main__.py",
+    "recurkit/timezones/fake.py",
+    "recurkit/timezones/zoneinfo_provider.py",
+]
+pytest_add_cli_args = ["-p", "no:cacheprovider", "--hypothesis-seed=0"]
+pytest_add_cli_args_test_selection = [
+    "tests",
+    "-m",
+    "not process",
+    "--ignore=tests/property",
+    "--ignore=tests/differential",
+    "--ignore=tests/stateful",
+    "--ignore=tests/perf",
+]
 
 [tool.coverage.run]
 branch = true

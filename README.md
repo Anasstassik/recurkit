@@ -152,3 +152,22 @@ tests/perf           пам'ять і обсяг роботи лінивої і�
    пакет `tzdata` із dev-залежностей; тести перевірені з `tzdata` 2026.6.
    Стара версія бази може дати інші зсуви для поясів, правила яких
    змінилися.
+
+6. Мутаційне тестування (mutmut 3, лише Linux і macOS, бо на Windows mutmut
+   не ставиться з dev-залежностей):
+
+   ```
+   HYPOTHESIS_PROFILE=mutmut mutmut run --max-children 4
+   mutmut results
+   mutmut show <назва мутанта>
+   ```
+
+   Налаштування в `[tool.mutmut]` у `pyproject.toml`: мутуються файли
+   `recurkit/`, крім `__init__.py`, `errors.py`, CLI і двох провайдерів
+   поясів, які не входять у ядро (`fake.py`, `zoneinfo_provider.py`). Мутантів
+   перевіряють `tests/unit`, `tests/rfc_examples` і `tests/e2e` без тестів,
+   що запускають окремий процес (маркер `process`). Seed Hypothesis
+   фіксований (`--hypothesis-seed=0`), тож два прогони можна порівнювати.
+   Повний прогін іде в GitHub Actions (`.github/workflows/mutation.yml`,
+   запуск вручну або після push у `main`), а список вцілілих мутантів
+   лежить в артефакті `mutmut-results`.

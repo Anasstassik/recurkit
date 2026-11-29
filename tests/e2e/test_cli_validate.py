@@ -17,6 +17,7 @@ def _run(*args: str) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
+@pytest.mark.process
 def test_validate_runs_as_a_process_on_the_design_document_rule() -> None:
     result = subprocess.run(
         [sys.executable, "-m", "recurkit", "validate", "FREQ=MONTHLY;BYDAY=2TU;COUNT=6"],

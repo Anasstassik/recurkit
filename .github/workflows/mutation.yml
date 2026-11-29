@@ -1,0 +1,47 @@
+name: Mutation testing
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "recurkit/**"
+      - "tests/**"
+      - "pyproject.toml"
+
+jobs:
+  mutmut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run mutmut
+        env:
+          HYPOTHESIS_PROFILE: mutmut
+        run: mutmut run --max-children 4
+
+      - name: Surviving mutants
+        if: always()
+        run: |
+          mutmut export-cicd-stats
+          cat mutants/mutmut-cicd-stats.json
+          mutmut results | tee mutants/survivors.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutmut-results
+          path: |
+            mutants/mutmut-cicd-stats.json
+            mutants/survivors.txt
