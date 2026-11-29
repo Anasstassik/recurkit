@@ -7,6 +7,7 @@ from recurkit.expand import Occurrence
 from recurkit.ical.calendar import Calendar
 from recurkit.ical.event import Event, Transparency
 from recurkit.ical.values import Duration, format_duration
+from recurkit.ical.vtimezone import Observance, VTimezone, format_utc_offset
 from recurkit.recurrence_set import RecurrenceSet
 from recurkit.rule.model import format_date_value
 from recurkit.timezones import TimeZoneProvider
@@ -139,10 +140,45 @@ def format_event(event: Event) -> list[str]:
     return [*lines, "END:VEVENT"]
 
 
+def _observance_rule(observance: Observance) -> str:
+    rule = observance.rule
+    assert rule is not None
+    text = rule.to_text()
+    if not isinstance(rule.until, datetime):
+        return text
+    utc = (rule.until - observance.offset_from).replace(tzinfo=UTC)
+    local = f"UNTIL={format_date_value(rule.until)}"
+    return text.replace(local, f"UNTIL={format_date_value(utc)}")
+
+
+def format_observance(observance: Observance) -> list[str]:
+    kind = observance.kind.value
+    lines = [f"BEGIN:{kind}", format_content_line("DTSTART", format_date_value(observance.start))]
+    if observance.rule is not None:
+        lines.append(format_content_line("RRULE", _observance_rule(observance)))
+    if observance.rdates:
+        lines.append(_date_line("RDATE", observance.rdates, {}))
+    lines.append(format_content_line("TZOFFSETFROM", format_utc_offset(observance.offset_from)))
+    lines.append(format_content_line("TZOFFSETTO", format_utc_offset(observance.offset_to)))
+    if observance.name is not None:
+        lines.append(format_content_line("TZNAME", escape_text(observance.name)))
+    return [*lines, f"END:{kind}"]
+
+
+def format_vtimezone(zone: VTimezone) -> list[str]:
+    lines = ["BEGIN:VTIMEZONE", format_content_line("TZID", zone.tzid)]
+    for observance in zone.observances:
+        lines += format_observance(observance)
+    return [*lines, "END:VTIMEZONE"]
+
+
 def format_calendar(calendar: Calendar | Iterable[Event], prodid: str = PRODID) -> str:
     if isinstance(calendar, Calendar) and calendar.prodids:
         prodid = calendar.prodids[0]
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", format_content_line("PRODID", prodid)]
+    if isinstance(calendar, Calendar):
+        for zone in calendar.timezones:
+            lines += format_vtimezone(zone)
     for event in calendar:
         lines += format_event(event)
         for override in event.overrides:

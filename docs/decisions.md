@@ -338,3 +338,22 @@ that neither knows is still a `TimeZoneError` (TZ-04). The resolver is a
 `VTimezoneProvider` with the given provider as its fallback, so events,
 series and the CLI need no change: `recurkit expand` now reads a file with a
 TZID that zoneinfo does not know (e2e case `own_zone`).
+
+## D-31. POSIX strings and written VTIMEZONEs
+
+A POSIX TZ string, the last line of every TZif file, is enough to describe the
+current rules of a zone, so `PosixProvider` turns a mapping of TZIDs to such
+strings into a provider without zoneinfo. The parser already lived in
+`timezones/posix.py` for tests; it now counts as library code.
+`vtimezone_from_posix` writes the same rules as a VTIMEZONE that starts in
+1970: one STANDARD observance for a zone without daylight time, otherwise a
+DAYLIGHT and a STANDARD observance with a yearly RRULE. `Mm.w.d` becomes
+`BYMONTH` with `BYDAY` (week 5 is `-1`), `Jn` becomes `BYMONTH` with
+`BYMONTHDAY`, because it never counts February 29, and a zero-based `n`
+becomes `BYYEARDAY=n+1`. A switch time outside 00:00-24:00, allowed by POSIX
+but not expressible as a DTSTART time, is a `TimeZoneError`.
+`format_calendar` now writes the VTIMEZONEs of a parsed calendar before its
+events, and an observance UNTIL is written back in UTC (TZC-05), so parsing
+the written text gives the same observances. The differential test checks
+that a VTIMEZONE written from the five POSIX strings and read back gives the
+offsets of `PosixProvider`, and that both equal zoneinfo in 2008-2037.

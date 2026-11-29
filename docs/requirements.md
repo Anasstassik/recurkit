@@ -71,6 +71,7 @@ The RFC contradicts itself about times in a DST gap. See D-05 in `docs/decisions
 - TZC-03: Each observance MUST have DTSTART as a local DATE-TIME, TZOFFSETFROM and TZOFFSETTO; RRULE, RDATE and TZNAME are optional.
 - TZC-04: A UTC-OFFSET is `+` or `-`, two digits of hours, two of minutes and optionally two of seconds; `-0000` and `-000000` are not allowed.
 - TZC-05: UNTIL of an observance RRULE is a UTC time; it is compared with onsets in the local time before the change (TZOFFSETFROM).
+- TZC-06: A written VTIMEZONE MUST read back to the same observances; an observance UNTIL is written as UTC.
 
 ## ICAL: content lines (3.1)
 

@@ -19,8 +19,10 @@ from recurkit.ical.vtimezone import (
     Observance,
     ObservanceKind,
     VTimezone,
+    format_utc_offset,
     parse_utc_offset,
     parse_vtimezone,
+    vtimezone_from_posix,
 )
 from recurkit.ical.vtimezone_provider import VTimezoneProvider
 from recurkit.ical.writer import (
@@ -29,7 +31,9 @@ from recurkit.ical.writer import (
     format_calendar,
     format_content_line,
     format_event,
+    format_observance,
     format_recurrence,
+    format_vtimezone,
 )
 
 __all__ = [
@@ -53,7 +57,10 @@ __all__ = [
     "format_content_line",
     "format_duration",
     "format_event",
+    "format_observance",
     "format_recurrence",
+    "format_utc_offset",
+    "format_vtimezone",
     "parse_components",
     "parse_content_line",
     "parse_content_lines",
@@ -66,4 +73,5 @@ __all__ = [
     "parse_vtimezone",
     "unescape_text",
     "unfold",
+    "vtimezone_from_posix",
 ]

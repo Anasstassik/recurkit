@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from recurkit import calendar_math as cm
 from recurkit.calendar_math import Weekday
 from recurkit.errors import TimeZoneError
+from recurkit.timezones.provider import TimeZoneProvider
 
 _NAME = r"(?:[A-Za-z]{3,}|<[A-Za-z0-9+-]{1,}>)"
 _TIME = r"[+-]?\d{1,3}(?::\d{1,2}){0,2}"
@@ -103,3 +105,29 @@ def parse_posix_tz(name: str, text: str) -> PosixZone:
         PosixDate(match["end"]),
         parse_posix_time(match["end_time"]) if match["end_time"] else _DEFAULT_SWITCH_TIME,
     )
+
+
+class PosixProvider(TimeZoneProvider):
+    def __init__(self, zones: Mapping[str, str] | None = None):
+        self._zones: dict[str, PosixZone] = {}
+        for name, text in (zones or {}).items():
+            self.add(name, text)
+
+    def add(self, name: str, text: str) -> PosixZone:
+        zone = parse_posix_tz(name, text)
+        self._zones[name] = zone
+        return zone
+
+    def zone(self, tzid: str) -> PosixZone:
+        self.check_zone(tzid)
+        return self._zones[tzid]
+
+    def has_zone(self, tzid: str) -> bool:
+        return tzid in self._zones
+
+    def _offset(self, tzid: str, instant: datetime) -> timedelta:
+        return self._zones[tzid].offset_at(instant)
+
+    @property
+    def zone_names(self) -> tuple[str, ...]:
+        return tuple(sorted(self._zones))

@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 
-from recurkit.errors import ICalParseError, RecurKitError, RuleValidationError
+from recurkit import calendar_math as cm
+from recurkit.errors import ICalParseError, RecurKitError, RuleValidationError, TimeZoneError
 from recurkit.ical.components import Component
 from recurkit.ical.contentline import ContentLine, split_values
 from recurkit.ical.recurrence import parse_date_value
 from recurkit.rule import Rule, parse_rrule, validate
+from recurkit.timezones.posix import PosixDate, PosixZone
 
 _UTC_OFFSET = re.compile(r"([+-])(\d\d)(\d\d)(\d\d)?", re.ASCII)
+_DAY = timedelta(days=1)
+_COMMON_YEAR = 2001
 
 
 class ObservanceKind(Enum):
@@ -49,6 +53,16 @@ def parse_utc_offset(text: str, line: int | None = None) -> timedelta:
         raise RuleValidationError("TZC-04", f"line {line}: {text!r} must be written as +0000")
     size = timedelta(hours=int(hours), minutes=int(minutes), seconds=int(seconds or 0))
     return -size if sign == "-" else size
+
+
+def format_utc_offset(offset: timedelta) -> str:
+    seconds = int(offset.total_seconds())
+    if offset % timedelta(seconds=1) or abs(seconds) >= 24 * 3600:
+        raise ValueError(f"{offset!r} is not a UTC-OFFSET value")
+    hours, rest = divmod(abs(seconds), 3600)
+    minutes, second = divmod(rest, 60)
+    text = f"{'-' if seconds < 0 else '+'}{hours:02d}{minutes:02d}"
+    return text + (f"{second:02d}" if second else "")
 
 
 def _local(line: ContentLine, text: str) -> datetime:
@@ -125,3 +139,50 @@ def parse_vtimezones(calendar: Component) -> tuple[VTimezone, ...]:
             raise ICalParseError(f"two VTIMEZONEs share TZID {zone.tzid}", line=zone.line)
         zones[zone.tzid] = zone
     return tuple(zones.values())
+
+
+def _posix_rule(when: PosixDate, start: datetime, tzid: str) -> Rule:
+    text = when.text
+    if text.startswith("M"):
+        month, week, weekday = (int(part) for part in text[1:].split("."))
+        code = cm.Weekday((weekday - 1) % cm.DAYS_IN_WEEK).code
+        by = f"BYMONTH={month};BYDAY={-1 if week == 5 else week}{code}"
+    elif text.startswith("J"):
+        day = date(_COMMON_YEAR, 1, 1) + (int(text[1:]) - 1) * _DAY
+        by = f"BYMONTH={day.month};BYMONTHDAY={day.day}"
+    else:
+        by = f"BYYEARDAY={int(text) + 1}"
+    try:
+        return Rule.parse(f"FREQ=YEARLY;{by}", dtstart=start)
+    except RecurKitError as exc:
+        raise TimeZoneError(f"cannot write the POSIX date {text!r} as a rule", tzid=tzid) from exc
+
+
+def _onset(zone: PosixZone, when: PosixDate, at: timedelta, year: int) -> datetime:
+    if not timedelta(0) <= at < _DAY:
+        raise TimeZoneError("a switch time outside 0-24 h has no VTIMEZONE form", tzid=zone.name)
+    return datetime.combine(when.in_year(year), datetime.min.time()) + at
+
+
+def vtimezone_from_posix(zone: PosixZone, since: int = 1970) -> VTimezone:
+    standard, daylight = zone.standard, zone.daylight
+    if daylight is None or zone.start is None or zone.end is None:
+        only = Observance(ObservanceKind.STANDARD, datetime(since, 1, 1), standard, standard)
+        return VTimezone(zone.name, (only,))
+    begin = _onset(zone, zone.start, zone.start_time, since)
+    finish = _onset(zone, zone.end, zone.end_time, since)
+    summer = Observance(
+        ObservanceKind.DAYLIGHT,
+        begin,
+        standard,
+        daylight,
+        _posix_rule(zone.start, begin, zone.name),
+    )
+    winter = Observance(
+        ObservanceKind.STANDARD,
+        finish,
+        daylight,
+        standard,
+        _posix_rule(zone.end, finish, zone.name),
+    )
+    return VTimezone(zone.name, tuple(sorted((summer, winter), key=lambda o: o.start)))
