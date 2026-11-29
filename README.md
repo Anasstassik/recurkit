@@ -165,7 +165,7 @@ tests/perf           пам'ять і обсяг роботи лінивої і�
    Налаштування в `[tool.mutmut]` у `pyproject.toml`: мутуються файли
    `recurkit/`, крім `__init__.py`, `errors.py`, CLI і двох провайдерів
    поясів, які не входять у ядро (`fake.py`, `zoneinfo_provider.py`). Мутантів
-   перевіряють `tests/unit`, `tests/rfc_examples` і `tests/e2e` без тестів,
+   перевіряють `tests/unit`, `tests/rfc_examples`, `tests/perf` і `tests/e2e` без тестів,
    що запускають окремий процес (маркер `process`). Seed Hypothesis
    фіксований (`--hypothesis-seed=0`), тож два прогони можна порівнювати.
    Повний прогін іде в GitHub Actions (`.github/workflows/mutation.yml`,
