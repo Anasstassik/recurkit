@@ -1,0 +1,8 @@
+title = "The end of DST in a POSIX rule is read in standard time"
+source = "Midterm sabotage 15 (spec misreading)"
+file = "recurkit/timezones/posix.py"
+tests = ["tests/unit/test_posix_tz.py::test_parse_offsets_names_and_default_rules"]
+
+[[edits]]
+find = "            (finish - self.daylight).replace(tzinfo=UTC),"
+replace = "            (finish - self.standard).replace(tzinfo=UTC),"

@@ -2,7 +2,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from itertools import islice, pairwise, takewhile
 
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from recurkit import RecurrenceSet, Rule
@@ -47,6 +47,7 @@ def test_p6_set_is_rule_minus_exdate_plus_rdate(
 
 
 @given(text=any_rule, dtstart=dtstarts, tzid=st.sampled_from(FAKE_ZONES))
+@example(text="FREQ=DAILY;WKST=MO", dtstart=datetime(2017, 3, 26, 1), tzid="Fake/NegativeDST")
 def test_p8_local_time_is_kept_and_instants_increase(
     text: str, dtstart: datetime, tzid: str
 ) -> None:
@@ -54,10 +55,11 @@ def test_p8_local_time_is_kept_and_instants_increase(
     end = dtstart + HORIZON
     instances = list(RecurrenceSet(rule, provider=FAKE).between(dtstart, end))
     generated = set(occurrences(replace(rule, tzid=None), until=end + timedelta(days=1)))
+    shifted_start = FAKE.localize(tzid, dtstart)
     for value in instances:
         assert isinstance(value, datetime)
         local = value.replace(tzinfo=None)
-        if local != dtstart:
+        if value != shifted_start:
             assert local in generated
             assert FAKE.to_local(tzid, value) == local
     instants = [v.astimezone(UTC) for v in instances if isinstance(v, datetime)]

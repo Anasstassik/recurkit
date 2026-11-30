@@ -1,0 +1,8 @@
+title = "A negative BYWEEKNO is counted as if every year had 52 weeks"
+source = "Midterm sabotage 08 (data-dependent)"
+file = "recurkit/expand/filters.py"
+tests = ["tests/unit/test_weekno_yearday.py::test_by_week_no_and_by_year_day_expand_yearly"]
+
+[[edits]]
+find = "    return week in by_week_no or week - total - 1 in by_week_no"
+replace = "    return week in by_week_no or week - 52 - 1 in by_week_no"

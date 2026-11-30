@@ -1,0 +1,8 @@
+title = "A UTC UNTIL is moved to local time with the wrong sign"
+source = "Midterm sabotage 04 (classic failure mode)"
+file = "recurkit/recurrence_set.py"
+tests = ["tests/unit/test_iterator.py::test_rrule_10_utc_until_of_a_zoned_rule_is_compared_as_an_instant"]
+
+[[edits]]
+find = "        until = self.frame.local_window(None, self._until)[1]"
+replace = "        until = (self._until - self.frame.provider.utc_offset(self.frame.tzid, self._until)).replace(tzinfo=None)"

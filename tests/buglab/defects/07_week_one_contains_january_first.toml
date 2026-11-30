@@ -1,0 +1,8 @@
+title = "Week 1 is the week that contains 1 January"
+source = "Midterm sabotage 07 (swapped variant)"
+file = "recurkit/calendar_math.py"
+tests = ["tests/unit/test_weekno_yearday.py::test_rrule_26_week_one_has_four_days_of_the_year"]
+
+[[edits]]
+find = "    return jan1 - offset if DAYS_IN_WEEK - offset >= 4 else jan1 + DAYS_IN_WEEK - offset"
+replace = "    return jan1 - offset"

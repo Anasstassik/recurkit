@@ -1,0 +1,8 @@
+title = "A second RRULE in the same component is silently ignored"
+source = "RFC 5545 section 3.6.1 lists RRULE among properties that SHOULD NOT occur more than once (seam)"
+file = "recurkit/ical/recurrence.py"
+tests = ["tests/unit/test_ical_error_lines.py::test_ical_errors_carry_the_line_of_the_bad_value"]
+
+[[edits]]
+find = "    if len(found) > 1:"
+replace = "    if len(found) > 2:"

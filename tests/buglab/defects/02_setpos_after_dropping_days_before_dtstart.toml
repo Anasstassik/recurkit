@@ -1,0 +1,8 @@
+title = "BYSETPOS is applied after the days before DTSTART are dropped"
+source = "Midterm sabotage 02 (classic failure mode)"
+file = "recurkit/expand/iterator.py"
+tests = ["tests/rfc_examples/test_rfc_rrule_examples.py::test_rfc_monthly_examples"]
+
+[[edits]]
+find = "    days = expand_period(plan, period, limits)"
+replace = "    days = [day for day in expand_period(plan, period, limits) if day >= plan.start]"

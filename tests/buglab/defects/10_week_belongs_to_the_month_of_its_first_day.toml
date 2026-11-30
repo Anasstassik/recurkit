@@ -1,0 +1,12 @@
+title = "On the fast path a week belongs only to the month of its first day"
+source = "Midterm sabotage 10 (seam)"
+file = "recurkit/expand/jump.py"
+tests = ["tests/unit/test_jump.py::test_sabotage_10_fast_path_week_belongs_to_every_month_it_touches"]
+
+[[edits]]
+find = '''
+    if period.first.year != period.last.year:
+        return {period.first.month, period.last.month}
+    return set(range(period.first.month, period.last.month + 1))'''
+replace = '''
+    return {period.first.month}'''

@@ -1,0 +1,8 @@
+title = "The window end replaces UNTIL when it is later"
+source = "Midterm sabotage 19 (seam)"
+file = "recurkit/expand/query.py"
+tests = ["tests/unit/test_query_until.py::test_until_argument_limits_every_expand_query"]
+
+[[edits]]
+find = "    stop = high if rule_bound is None else min(rule_bound, high)"
+replace = "    stop = high if rule_bound is None else max(rule_bound, high)"

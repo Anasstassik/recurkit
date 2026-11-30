@@ -1,0 +1,16 @@
+title = "BYSETPOS returns values in the order of the positions, not of the dates"
+source = "Midterm sabotage 18 (swapped variant)"
+file = "recurkit/expand/setpos.py"
+tests = ["tests/unit/test_setpos.py::test_set_pos_result_is_sorted_without_duplicates"]
+
+[[edits]]
+find = "    chosen = set()"
+replace = "    chosen: dict[int, None] = {}"
+
+[[edits]]
+find = "            chosen.add(index)"
+replace = "            chosen[index] = None"
+
+[[edits]]
+find = "    return [candidates[index] for index in sorted(chosen)]"
+replace = "    return [candidates[index] for index in chosen]"

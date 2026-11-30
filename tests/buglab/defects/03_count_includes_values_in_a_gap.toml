@@ -1,0 +1,24 @@
+title = "COUNT also counts the values that fall into a DST gap"
+source = "Midterm sabotage 03, requirement TZ-03 (classic failure mode)"
+file = "recurkit/expand/iterator.py"
+tests = ["tests/unit/test_iterator.py::test_is_valid_rejections_are_not_counted_in_count"]
+
+[[edits]]
+find = '''
+        if is_valid is not None and not is_valid(value):
+            continue
+        yield value
+        if remaining is not None:
+            remaining -= 1
+            if remaining == 0:
+                return'''
+replace = '''
+        if remaining is not None:
+            remaining -= 1
+        if is_valid is not None and not is_valid(value):
+            if remaining == 0:
+                return
+            continue
+        yield value
+        if remaining == 0:
+            return'''

@@ -1,0 +1,8 @@
+title = "Zoned sets never use the fast path"
+source = "Midterm sabotage 12 (performance)"
+file = "recurkit/recurrence_set.py"
+tests = ["tests/perf/test_laziness.py::test_zoned_set_window_query_far_from_dtstart"]
+
+[[edits]]
+find = "            local_start, local_stop = self.frame.local_window(start, stop)"
+replace = "            local_start, local_stop = None, self.frame.local_window(start, stop)[1]"

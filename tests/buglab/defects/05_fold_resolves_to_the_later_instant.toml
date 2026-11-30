@@ -1,0 +1,12 @@
+title = "A time in a DST fold resolves to the later of its two instants"
+source = "Midterm sabotage 05, requirement TZ-01 (swapped variant)"
+file = "recurkit/timezones/provider.py"
+tests = ["tests/unit/test_ical_writer.py::test_zoned_values_keep_the_tzid_except_the_second_pass_of_a_fold"]
+
+[[edits]]
+find = '''
+            instant = as_if_utc - offsets[0]
+            return ResolvedTime(tzid, local, instant, offsets[0], kind)'''
+replace = '''
+            instant = as_if_utc - offsets[-1]
+            return ResolvedTime(tzid, local, instant, offsets[-1], kind)'''

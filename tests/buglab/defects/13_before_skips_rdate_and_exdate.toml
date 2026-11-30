@@ -1,0 +1,8 @@
+title = "RecurrenceSet.before reads the rule values without RDATE and EXDATE"
+source = "Midterm sabotage 13 (bypassed helper)"
+file = "recurkit/recurrence_set.py"
+tests = ["tests/unit/test_rset_queries.py::test_before_with_growing_windows_equals_a_walk"]
+
+[[edits]]
+find = "            return (v for v in self.between(low, bound) if self._below(v, bound, inclusive))"
+replace = "            return (v for v in self._rule_values(low, bound) if self._below(v, bound, inclusive))"

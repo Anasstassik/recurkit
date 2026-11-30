@@ -134,6 +134,7 @@ pytest_add_cli_args_test_selection = [
     "--ignore=tests/property",
     "--ignore=tests/differential",
     "--ignore=tests/stateful",
+    "--ignore=tests/buglab",
 ]
 
 [tool.coverage.run]

@@ -1,0 +1,8 @@
+title = "Line folding counts characters instead of octets"
+source = "Midterm sabotage 17, requirement ICAL-01 (classic failure mode)"
+file = "recurkit/ical/writer.py"
+tests = ["tests/unit/test_ical_writer.py::test_ical_01_fold_never_splits_a_multi_octet_character"]
+
+[[edits]]
+find = '        octets = len(char.encode("utf-8"))'
+replace = "        octets = 1"

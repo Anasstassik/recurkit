@@ -1,0 +1,8 @@
+title = "A negative BYYEARDAY is counted as if every year had 365 days"
+source = "Midterm sabotage 20 (data-dependent)"
+file = "recurkit/expand/filters.py"
+tests = ["tests/unit/test_weekno_yearday.py::test_sabotage_20_negative_by_year_day_counts_from_the_end_of_a_leap_year"]
+
+[[edits]]
+find = "    return number in by_year_day or number - cm.days_in_year(day.year) - 1 in by_year_day"
+replace = "    return number in by_year_day or number - 365 - 1 in by_year_day"

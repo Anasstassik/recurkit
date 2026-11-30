@@ -1,0 +1,8 @@
+title = "YEARLY with BYMONTH counts a numbered BYDAY in the whole year"
+source = "Midterm sabotage 01 (classic failure mode)"
+file = "recurkit/expand/expanders.py"
+tests = ["tests/unit/test_expanders.py::test_rrule_20_yearly_by_day_with_and_without_by_month"]
+
+[[edits]]
+find = "            candidates.extend(weekdays_in_month(plan, year, month))"
+replace = "            candidates.extend(d for d in weekdays_in_year(plan, year) if d.month == month)"
