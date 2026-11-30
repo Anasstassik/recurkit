@@ -2,7 +2,7 @@
 
 Це навчальний проєкт: бібліотека на Python для календарних повторень за стандартом RFC 5545 (iCalendar). Вона розбирає правила RRULE, генерує дати повторень і враховує часові пояси. Ядро написане лише на стандартній бібліотеці Python; `dateutil` і `zoneinfo` використовуються як еталон у тестах.
 
-Статус: проміжний етап 1 (календарна арифметика, правила, генератор дат, набори повторень, часові пояси, рядки iCalendar).
+Статус: фінальна версія. Цифри (обсяг ядра, тести, покриття, мутаційне тестування, bug lab) і відповідь на проміжний фідбек: [docs/final-report.md](docs/final-report.md).
 
 ## Технологічний стек
 
@@ -84,15 +84,16 @@ RuleValidationError: [RRULE-24] BYWEEKNO may only be used with FREQ=YEARLY
 
 ```
 recurkit/
-  ical/             рядки вмісту, DTSTART/RRULE/RDATE/EXDATE -> RecurrenceSet
+  series/           серії подій: перевизначення за RECURRENCE-ID, поділ THISANDFUTURE
+  ical/             рядки вмісту, VEVENT і VTIMEZONE, DTSTART/RRULE/RDATE/EXDATE -> RecurrenceSet і назад
   recurrence_set.py RRULE + RDATE - EXDATE, часові пояси, запити
   expand/           генератор дат у місцевому часі: періоди, BY-фільтри й розширювачі, BYSETPOS
   rule/             модель Rule, парсер RRULE, валідація, опис англійською
   calendar_math.py  високосні роки, довжини місяців, дні тижня, номери тижнів
-  timezones/        TimeZoneProvider, ZoneInfoProvider, FakeProvider, POSIX TZ
+  timezones/        TimeZoneProvider, ZoneFrame, ZoneInfoProvider, PosixProvider, FakeProvider
 ```
 
-Шари імпортують лише згори вниз (`ical -> recurrence_set -> expand -> rule -> calendar_math`), це перевіряє `import-linter` у CI. Генератор працює в місцевому часі й нічого не знає про пояси: `recurrence_set` перетворює його значення через провайдера і відкидає неіснуючий місцевий час. `zoneinfo` імпортує лише `timezones/zoneinfo_provider.py`, а бібліотека ніколи не читає поточний час.
+Шари імпортують лише згори вниз (`series -> ical -> recurrence_set -> expand -> rule -> calendar_math`), це перевіряє `import-linter` у CI. Генератор працює в місцевому часі й нічого не знає про пояси: `recurrence_set` перетворює його значення через провайдера і відкидає неіснуючий місцевий час. `zoneinfo` імпортує лише `timezones/zoneinfo_provider.py`, а бібліотека ніколи не читає поточний час.
 
 ## Тести
 
