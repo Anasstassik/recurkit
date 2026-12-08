@@ -152,3 +152,9 @@ def test_starts_between_is_half_open_for_every_kind_of_event() -> None:
     assert list(days.starts_between(date(2026, 1, 6), date(2026, 1, 9))) == [date(2026, 1, 7)]
     with pytest.raises(ValueError, match="before its start"):
         list(days.starts_between(date(2026, 1, 9), date(2026, 1, 6)))
+
+
+def test_starts_between_reads_naive_bounds_of_a_zoned_event_as_local_time() -> None:
+    single = _event("UID:a", "DTSTART;TZID=Europe/Kyiv:20260105T090000", "RDATE:20260107T070000Z")
+    window = list(single.starts_between(datetime(2026, 1, 6), datetime(2026, 1, 8)))
+    assert window == [datetime(2026, 1, 7, 7, tzinfo=UTC)]

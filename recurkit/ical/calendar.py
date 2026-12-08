@@ -67,6 +67,7 @@ def _kind(value: Occurrence) -> str:
 
 def _with_overrides(master: Event, overrides: list[Event]) -> Event:
     seen: set[Occurrence] = set()
+    attached: list[Event] = []
     for override in overrides:
         assert override.recurrence_id is not None
         if _kind(override.recurrence_id) != _kind(master.start):
@@ -75,12 +76,14 @@ def _with_overrides(master: Event, overrides: list[Event]) -> Event:
                 f"RECURRENCE-ID of the VEVENT on line {override.line} must be a "
                 f"{_kind(master.start)} like DTSTART of {master.uid}",
             )
-        if override.recurrence_id in seen:
+        recurrence_id = master.represent(override.recurrence_id)
+        if recurrence_id in seen:
             raise ICalParseError(
-                f"{master.uid} has two overrides for {override.recurrence_id}", line=override.line
+                f"{master.uid} has two overrides for {recurrence_id}", line=override.line
             )
-        seen.add(override.recurrence_id)
-    ordered = sorted(overrides, key=lambda event: event.line)
+        seen.add(recurrence_id)
+        attached.append(replace(override, recurrence_id=recurrence_id))
+    ordered = sorted(attached, key=lambda event: event.line)
     return replace(master, overrides=tuple(ordered))
 
 

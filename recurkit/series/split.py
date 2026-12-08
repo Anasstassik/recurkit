@@ -8,7 +8,6 @@ from recurkit.expand import Occurrence
 from recurkit.ical import Event
 from recurkit.recurrence_set import RecurrenceSet
 from recurkit.rule import Rule
-from recurkit.series.instance import same_kind
 from recurkit.series.series import Series
 
 
@@ -52,8 +51,10 @@ def split(series: Series, at: Occurrence, *, uid: str) -> tuple[Series, Series]:
     if uid == series.uid:
         raise SeriesError(f"the new series needs a UID other than {uid}", uid=series.uid)
     rule_values = RecurrenceSet(recurrence.rule, provider=recurrence.provider)
-    if not same_kind(at, master.start) or rule_values.after(at, inclusive=True) != at:
+    point = series.represented(at)
+    if point is None or rule_values.after(point, inclusive=True) != point:
         raise SeriesError(f"{at!r} is not an instance of the rule of {series.uid}", uid=series.uid)
+    at = point
     last = rule_values.before(at)
     if last is None:
         raise SeriesError(f"{at!r} is the first instance of {series.uid}", uid=series.uid)

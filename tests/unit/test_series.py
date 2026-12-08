@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -131,3 +132,39 @@ def _as_override(event: Event) -> Event:
     return Event(
         uid=event.uid, start=event.start, length=event.length, recurrence_id=event.start, line=4
     )
+
+
+def _kyiv_series(start: str) -> Series:
+    kyiv = [
+        line.replace("DTSTART:20260105T090000Z", f"DTSTART;TZID=Europe/Kyiv:{start}")
+        for line in MASTER
+    ]
+    (master,) = parse_ics(
+        "\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:x", *kyiv, "END:VCALENDAR"])
+    )
+    return Series.from_event(master)
+
+
+def test_window_with_naive_bounds_on_a_zoned_series_is_in_local_time() -> None:
+    window = _kyiv_series("20260105T090000").between(datetime(2026, 1, 6), datetime(2026, 1, 8))
+    assert [i.start for i in window] == [_at(6, 7), _at(7, 7)]
+
+
+def test_window_with_date_bounds_on_a_zoned_series_starts_at_local_midnight() -> None:
+    window = _kyiv_series("20260105T090000").between(date(2026, 1, 8), date(2026, 1, 20))
+    assert [i.start for i in window] == [_at(8, 7), _at(9, 7)]
+
+
+def test_window_with_zoneinfo_bounds_in_a_fold_is_the_same_as_with_utc_bounds() -> None:
+    series = _kyiv_series("20261022T033000")
+    low = datetime(2026, 10, 25, 0, tzinfo=UTC)
+    high = datetime(2026, 10, 25, 1, tzinfo=UTC)
+    kyiv = ZoneInfo("Europe/Kyiv")
+    zoned = list(series.between(low.astimezone(kyiv), high.astimezone(kyiv)))
+    assert [i.start for i in zoned] == [datetime(2026, 10, 25, 0, 30, tzinfo=UTC)]
+    assert [i.start for i in series.between(low, high)] == [i.start for i in zoned]
+
+
+def test_window_with_naive_bounds_on_a_utc_series_is_rejected() -> None:
+    with pytest.raises(SeriesError, match="not the same kind"):
+        list(_series().between(datetime(2026, 1, 6), datetime(2026, 1, 8)))

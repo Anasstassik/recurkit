@@ -204,3 +204,28 @@ def test_utc_event_with_a_zoned_exdate_is_written_back() -> None:
     assert event.exdates == frozenset({datetime(2026, 1, 6, 9, tzinfo=UTC)})
     (again,) = parse_ics(format_calendar([event]))
     assert list(again.starts()) == list(event.starts())
+
+
+def test_utc_event_with_a_zoned_recurrence_id_is_written_back() -> None:
+    text = "\r\n".join(
+        [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:x",
+            "BEGIN:VEVENT",
+            "UID:a",
+            "DTSTART:20260105T090000Z",
+            "RRULE:FREQ=DAILY;COUNT=3",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "UID:a",
+            "RECURRENCE-ID;TZID=Europe/Kyiv:20260106T110000",
+            "DTSTART:20260106T100000Z",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ]
+    )
+    (again,) = parse_ics(format_calendar(parse_ics(text)))
+    assert [override.recurrence_id for override in again.overrides] == [
+        datetime(2026, 1, 6, 9, tzinfo=UTC)
+    ]

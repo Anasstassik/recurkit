@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta, timezone
 from enum import Enum
 
 from recurkit.errors import ICalParseError, RuleValidationError
@@ -66,6 +66,24 @@ class Event:
     def cancelled(self) -> bool:
         return self.status is EventStatus.CANCELLED
 
+    def represent(self, value: Occurrence) -> Occurrence:
+        aware = isinstance(self.start, datetime) and self.start.tzinfo is not None
+        if not aware or not isinstance(value, datetime) or value.tzinfo is None:
+            return value
+        return self._zone(value) if self.tzid is not None else value.astimezone(UTC)
+
+    def coerce(self, bound: Occurrence) -> Occurrence:
+        if self.recurrence is not None:
+            return self.recurrence.coerce(bound)
+        if not isinstance(self.start, datetime):
+            return bound.date() if isinstance(bound, datetime) else bound
+        if not isinstance(bound, datetime):
+            zone = None if self.tzid is not None else self.start.tzinfo
+            bound = datetime.combine(bound, time.min, tzinfo=zone)
+        if bound.tzinfo is None and self.tzid is not None and self.provider is not None:
+            return self.provider.localize(self.tzid, bound)
+        return self.represent(bound)
+
     def _zone(self, instant: datetime) -> datetime:
         if self.tzid is None or self.provider is None:
             return instant
@@ -94,6 +112,7 @@ class Event:
         return self.provider.localize(self.tzid, local)
 
     def starts_between(self, low: Occurrence, high: Occurrence) -> Iterator[Occurrence]:
+        low, high = self.coerce(low), self.coerce(high)
         if high < low:
             raise ValueError("the end of the window is before its start")
         values = self.recurrence.between(low, high) if self.recurrence else self.starts()

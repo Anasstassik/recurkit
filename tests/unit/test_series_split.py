@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
@@ -116,3 +116,31 @@ def test_split_rejects_cuts_that_are_not_rule_instances() -> None:
         split(series, _at(3, 4), uid="yoga")
     with pytest.raises(SeriesError, match="not an instance"):
         split(_series("FREQ=DAILY;COUNT=4"), _at(3, 6), uid="yoga-2")
+
+
+def test_split_of_a_utc_series_accepts_the_point_in_another_offset() -> None:
+    (master,) = parse_ics(
+        "\n".join(
+            [
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "PRODID:x",
+                "BEGIN:VEVENT",
+                "UID:sync",
+                "DTSTART:20260105T090000Z",
+                "RRULE:FREQ=DAILY;COUNT=4",
+                "END:VEVENT",
+                "END:VCALENDAR",
+            ]
+        )
+    )
+    eastern = timezone(timedelta(hours=-5))
+    head, tail = split(Series.from_event(master), datetime(2026, 1, 7, 4, tzinfo=eastern), uid="s2")
+    assert [i.start for i in head.instances()] == [
+        datetime(2026, 1, 5, 9, tzinfo=UTC),
+        datetime(2026, 1, 6, 9, tzinfo=UTC),
+    ]
+    assert [i.start for i in tail.instances()] == [
+        datetime(2026, 1, 7, 9, tzinfo=UTC),
+        datetime(2026, 1, 8, 9, tzinfo=UTC),
+    ]

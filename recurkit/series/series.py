@@ -4,7 +4,7 @@ import heapq
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from recurkit.errors import SeriesError
 from recurkit.expand import Occurrence
@@ -41,12 +41,29 @@ class Series:
     def overrides(self) -> list[Instance]:
         return sorted(self._overrides.values(), key=lambda item: item.key)
 
+    def represented(self, value: Occurrence) -> Occurrence | None:
+        master = self.master
+        if master.tzid is not None and isinstance(value, datetime) and value.tzinfo is None:
+            return master.coerce(value)
+        return master.represent(value) if same_kind(value, master.start) else None
+
+    def canonical(self, value: Occurrence, name: str = "value") -> Occurrence:
+        represented = self.represented(value)
+        if represented is None:
+            raise SeriesError(
+                f"{name} {value!r} is not the same kind of value as DTSTART", uid=self.uid
+            )
+        return represented
+
     def _add(self, instance: Instance) -> None:
         if instance.uid != self.uid:
             raise SeriesError(f"an override of {instance.uid} cannot change {self.uid}")
-        for value, name in ((instance.recurrence_id, "RECURRENCE-ID"), (instance.start, "start")):
-            if not same_kind(value, self.master.start):
-                raise SeriesError(f"{name} {value!r} is not the same kind of value as DTSTART")
+        instance = replace(
+            instance,
+            recurrence_id=self.canonical(instance.recurrence_id, "RECURRENCE-ID"),
+            start=self.canonical(instance.start, "start"),
+            end=self.canonical(instance.end, "end"),
+        )
         self._overrides[instance.recurrence_id] = instance
 
     @staticmethod
@@ -65,7 +82,7 @@ class Series:
                 f"the THISANDFUTURE override on line {event.line} does not fit DTSTART",
                 uid=self.uid,
             )
-        self._futures.append(event)
+        self._futures.append(replace(event, recurrence_id=self.canonical(self._rid(event))))
 
     def _wall(self, value: Occurrence) -> datetime:
         zone, provider = self.master.tzid, self.master.provider
@@ -106,19 +123,32 @@ class Series:
         )
 
     def is_instance(self, recurrence_id: Occurrence) -> bool:
-        if not same_kind(recurrence_id, self.master.start):
+        value = self.represented(recurrence_id)
+        if value is None:
             return False
         if self.master.recurrence is not None:
-            return self.master.recurrence.after(recurrence_id, inclusive=True) == recurrence_id
-        return recurrence_id in set(self.master.starts())
+            return self.master.recurrence.after(value, inclusive=True) == value
+        return value in set(self.master.starts())
 
     def instance(self, recurrence_id: Occurrence) -> Instance | None:
-        found = self._overrides.get(recurrence_id)
+        value = self.represented(recurrence_id)
+        if value is None:
+            return None
+        found = self._overrides.get(value)
         if found is not None:
             return found
-        if self.is_instance(recurrence_id):
-            return self._plain(recurrence_id)
+        if self.is_instance(value):
+            return self._plain(value)
         return None
+
+    def _bound(self, value: Occurrence) -> Occurrence:
+        start = self.master.start
+        if not isinstance(start, datetime):
+            return value.date() if isinstance(value, datetime) else value
+        if not isinstance(value, datetime):
+            zone = None if self.master.tzid is not None else start.tzinfo
+            value = datetime.combine(value, time.min, tzinfo=zone)
+        return self.canonical(value, "bound")
 
     def _merged(self, starts: Iterable[Occurrence], extra: list[Instance]) -> Iterator[Instance]:
         plain = (self._plain(start) for start in starts if start not in self._overrides)
@@ -133,6 +163,7 @@ class Series:
     def between(
         self, low: Occurrence, high: Occurrence, *, include_cancelled: bool = False
     ) -> Iterator[Instance]:
+        low, high = self._bound(low), self._bound(high)
         window = sort_key(low), sort_key(high)
         moved = [
             item
@@ -162,15 +193,10 @@ class Series:
         transparency: Transparency | None = None,
     ) -> Instance:
         current = self._existing(recurrence_id)
-        new_start = current.start if start is None else start
-        if not same_kind(new_start, self.master.start):
-            raise SeriesError(
-                f"start {new_start!r} is not the same kind of value as DTSTART", uid=self.uid
-            )
+        new_start = self.canonical(current.start if start is None else start, "start")
         if end is None:
             end = new_start + (sort_key(current.end) - sort_key(current.start))
-        if not same_kind(end, self.master.start):
-            raise SeriesError(f"end {end!r} is not the same kind of value as DTSTART", uid=self.uid)
+        end = self.canonical(end, "end")
         if sort_key(end) < sort_key(new_start):
             raise SeriesError(f"end {end!r} is before start {new_start!r}", uid=self.uid)
         changed = replace(
@@ -189,9 +215,9 @@ class Series:
         return self.override(recurrence_id, status=EventStatus.CANCELLED)
 
     def restore(self, recurrence_id: Occurrence) -> Instance | None:
-        self._existing(recurrence_id)
-        self._overrides.pop(recurrence_id, None)
-        return self.instance(recurrence_id)
+        current = self._existing(recurrence_id)
+        self._overrides.pop(current.recurrence_id, None)
+        return self.instance(current.recurrence_id)
 
     def _override_event(self, item: Instance) -> Event:
         return Event(

@@ -1,9 +1,11 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from recurkit import Series, SeriesError, parse_ics
 from recurkit.ical import Event, EventStatus, Transparency, format_calendar
+from tests.values import moment
 
 CALENDAR = "\n".join(
     [
@@ -111,3 +113,43 @@ def test_ser_04_overrides_survive_writing_and_reading_the_calendar() -> None:
     assert list(again.instances(include_cancelled=True)) == list(
         series.instances(include_cancelled=True)
     )
+
+
+def test_ser_04_override_finds_an_instance_in_a_dst_fold_given_with_zoneinfo() -> None:
+    (master,) = parse_ics(
+        CALENDAR.replace(
+            "TZID=Europe/Kyiv:20260105T090000", "TZID=America/New_York:20261030T013000"
+        )
+    )
+    series = Series.from_event(master)
+    rid = datetime(2026, 11, 1, 1, 30, tzinfo=ZoneInfo("America/New_York"))
+    moved = series.override(rid, summary="Stand-up (fold)")
+    assert moment(moved.start).astimezone(UTC) == datetime(2026, 11, 1, 5, 30, tzinfo=UTC)
+    assert [i.summary for i in series.instances()].count("Stand-up (fold)") == 1
+    assert len(list(series.instances())) == 5
+
+
+def test_ser_04_override_of_a_utc_series_in_another_offset_is_written_back() -> None:
+    (master,) = parse_ics(
+        CALENDAR.replace(";TZID=Europe/Kyiv:20260105T090000", ":20260105T070000Z")
+    )
+    series = Series.from_event(master)
+    eastern = timezone(timedelta(hours=-5))
+    series.override(_at(6), start=datetime(2026, 1, 6, 4, 30, tzinfo=eastern))
+    (written,) = parse_ics(format_calendar(series.events()))
+    again = Series.from_event(written)
+    assert [i.start for i in again.instances()] == [_at(5), _at(6, 9, 30), _at(7), _at(8), _at(9)]
+
+
+def test_utc_series_keeps_every_recurrence_id_and_start_in_utc() -> None:
+    (master,) = parse_ics(
+        CALENDAR.replace(";TZID=Europe/Kyiv:20260105T090000", ":20260105T070000Z")
+    )
+    series = Series.from_event(master)
+    kyiv = ZoneInfo("Europe/Kyiv")
+    series.override(_at(6).astimezone(kyiv), start=_at(6, 8).astimezone(kyiv))
+    series.cancel(_at(7).astimezone(timezone(timedelta(hours=5))))
+    assert [(moment(i.recurrence_id).tzinfo, moment(i.start).tzinfo) for i in series.overrides] == [
+        (UTC, UTC),
+        (UTC, UTC),
+    ]
