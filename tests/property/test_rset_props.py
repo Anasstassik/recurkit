@@ -104,6 +104,26 @@ def test_pp3_every_value_has_the_kind_of_dtstart(rset: RecurrenceSet) -> None:
             assert rset.frame.to_local(value) == value.replace(tzinfo=None)
 
 
+SUB_DAILY_RULES = st.sampled_from(("HOURLY", "MINUTELY", "SECONDLY")).flatmap(
+    lambda f: rule_texts(f, set_pos=True)
+)
+
+
+@settings(max_examples=150, deadline=None)
+@given(text=SUB_DAILY_RULES, dtstart=dtstarts, offset=OFFSETS)
+def test_pp3_utc_sub_daily_sets_shift_the_floating_values_to_utc(
+    text: str, dtstart: datetime, offset: timezone
+) -> None:
+    floating = Rule.parse(text, dtstart=dtstart)
+    utc = RecurrenceSet(Rule.parse(text, dtstart=dtstart.replace(tzinfo=UTC)))
+    high = dtstart + timedelta(days=3)
+    expected = [
+        moment(v).replace(tzinfo=UTC) for v in islice(occurrences(floating, until=high), 30)
+    ]
+    low = dtstart.replace(tzinfo=UTC).astimezone(offset)
+    assert list(islice(utc.between(low, high.replace(tzinfo=UTC)), 30)) == expected
+
+
 @settings(max_examples=100, deadline=None)
 @given(
     text=st.sampled_from(("HOURLY", "MINUTELY")).flatmap(lambda f: rule_texts(f, set_pos=True)),

@@ -4,7 +4,7 @@ from itertools import islice
 import pytest
 
 from recurkit import Frequency, RecurrenceSet, Rule, RuleValidationError, describe
-from recurkit.expand import after, between, count_expanded_periods, occurrences
+from recurkit.expand import after, before, between, count_expanded_periods, occurrences
 from tests.values import moments
 
 START = datetime(2026, 1, 5, 9, 7, 3)
@@ -90,3 +90,42 @@ def test_sub_daily_rules_are_described() -> None:
     rule = Rule.parse("FREQ=MINUTELY;INTERVAL=20;BYHOUR=9,10", dtstart=datetime(2026, 1, 5, 9))
     assert describe(rule) == "every 20 minutes in hours 9 and 10 from 09:00"
     assert describe(Rule.parse("FREQ=HOURLY", dtstart=START)) == "hourly from 09:07"
+
+
+def test_utc_sub_daily_series_skips_the_days_that_byday_excludes() -> None:
+    utc = Rule.parse("FREQ=HOURLY;BYDAY=MO;COUNT=3", dtstart=datetime(2026, 1, 1, 9, tzinfo=UTC))
+    assert moments(RecurrenceSet(utc)) == [
+        datetime(2026, 1, 5, 0, tzinfo=UTC),
+        datetime(2026, 1, 5, 1, tzinfo=UTC),
+        datetime(2026, 1, 5, 2, tzinfo=UTC),
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "FREQ=MINUTELY;INTERVAL=30;BYMONTH=2",
+        "FREQ=SECONDLY;INTERVAL=45;BYMONTHDAY=3",
+        "FREQ=HOURLY;BYYEARDAY=10",
+    ],
+)
+def test_utc_sub_daily_queries_match_the_same_rule_in_floating_time(text: str) -> None:
+    floating = Rule.parse(text, dtstart=datetime(2026, 1, 1, 9, 10))
+    utc = Rule.parse(text, dtstart=datetime(2026, 1, 1, 9, 10, tzinfo=UTC))
+    low, high = datetime(2026, 1, 2), datetime(2026, 2, 3, 12)
+    expected = [v.replace(tzinfo=UTC) for v in moments(between(floating, low, high))]
+    assert expected
+    assert moments(between(utc, low.replace(tzinfo=UTC), high.replace(tzinfo=UTC))) == expected
+    assert after(utc, low.replace(tzinfo=UTC)) == expected[0]
+    assert before(utc, high.replace(tzinfo=UTC), inclusive=True) == expected[-1]
+
+
+def test_utc_sub_daily_rule_stops_at_the_last_day_of_the_calendar() -> None:
+    rule = Rule.parse(
+        "FREQ=HOURLY;INTERVAL=7;BYDAY=FR", dtstart=datetime(9999, 12, 30, 20, tzinfo=UTC)
+    )
+    assert moments(occurrences(rule)) == [
+        datetime(9999, 12, 31, 3, tzinfo=UTC),
+        datetime(9999, 12, 31, 10, tzinfo=UTC),
+        datetime(9999, 12, 31, 17, tzinfo=UTC),
+    ]

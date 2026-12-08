@@ -188,8 +188,8 @@ def sub_daily_values(
 
 def _first_index_on_next_day(plan: SubDailyPlan, start: datetime) -> int:
     if start.date() == date.max:
-        return plan.index_at(datetime.max) + 1
-    next_day = datetime.combine(start.date() + timedelta(days=1), time())
+        return plan.index_at(datetime.max.replace(tzinfo=start.tzinfo)) + 1
+    next_day = datetime.combine(start.date() + timedelta(days=1), time(), tzinfo=start.tzinfo)
     return -((plan.origin - next_day) // plan.step)
 
 
