@@ -85,11 +85,14 @@ def _dtstart_line(rset: RecurrenceSet) -> str:
     return format_content_line("DTSTART", format_date_value(start), params)
 
 
-def format_recurrence(rset: RecurrenceSet) -> str:
+def _recurrence_lines(rset: RecurrenceSet) -> list[str]:
     lines = [_dtstart_line(rset), format_content_line("RRULE", rset.rule.to_text())]
     lines += _date_lines("RDATE", rset.rdates, rset.provider, rset.tzid)
-    lines += _date_lines("EXDATE", rset.exdates, rset.provider, rset.tzid)
-    return _join(lines)
+    return lines + _date_lines("EXDATE", rset.exdates, rset.provider, rset.tzid)
+
+
+def format_recurrence(rset: RecurrenceSet) -> str:
+    return _join(_recurrence_lines(rset))
 
 
 def _join(lines: Iterable[str]) -> str:
@@ -106,15 +109,18 @@ def escape_text(value: str) -> str:
     )
 
 
-def _moment_line(name: str, event: Event, value: Occurrence) -> str:
+def _moment_line(
+    name: str, event: Event, value: Occurrence, params: Mapping[str, str] | None = None
+) -> str:
+    extra = dict(params or {})
     if not isinstance(value, datetime):
-        return format_content_line(name, format_date_value(value), {"VALUE": "DATE"})
+        return format_content_line(name, format_date_value(value), {"VALUE": "DATE", **extra})
     if event.tzid is None or event.provider is None or value.tzinfo is None:
-        return format_content_line(name, format_date_value(value))
+        return format_content_line(name, format_date_value(value), extra)
     wall = event.provider.to_local(event.tzid, value)
     if event.provider.localize(event.tzid, wall) != value:
-        return format_content_line(name, format_date_value(value.astimezone(UTC)))
-    return format_content_line(name, format_date_value(wall), {"TZID": event.tzid})
+        return format_content_line(name, format_date_value(value.astimezone(UTC)), extra)
+    return format_content_line(name, format_date_value(wall), {"TZID": event.tzid, **extra})
 
 
 def format_event(event: Event) -> list[str]:
@@ -122,17 +128,19 @@ def format_event(event: Event) -> list[str]:
     if event.summary:
         lines.append(format_content_line("SUMMARY", escape_text(event.summary)))
     if event.recurrence_id is not None:
-        lines.append(_moment_line("RECURRENCE-ID", event, event.recurrence_id))
-    lines.append(_moment_line("DTSTART", event, event.start))
+        scope = {"RANGE": "THISANDFUTURE"} if event.this_and_future else None
+        lines.append(_moment_line("RECURRENCE-ID", event, event.recurrence_id, scope))
+    if event.recurrence is None:
+        lines.append(_moment_line("DTSTART", event, event.start))
+        lines += _date_lines("RDATE", event.rdates, event.provider, event.tzid)
+        lines += _date_lines("EXDATE", event.exdates, event.provider, event.tzid)
+    else:
+        lines += _recurrence_lines(event.recurrence)
     if isinstance(event.length, Duration):
         if event.length != Duration() or event.all_day:
             lines.append(format_content_line("DURATION", format_duration(event.length)))
     elif event.length:
         lines.append(_moment_line("DTEND", event, event.end))
-    if event.recurrence is not None:
-        lines.append(format_content_line("RRULE", event.recurrence.rule.to_text()))
-    lines += _date_lines("RDATE", event.rdates, event.provider, event.tzid)
-    lines += _date_lines("EXDATE", event.exdates, event.provider, event.tzid)
     if event.transparency is not Transparency.OPAQUE:
         lines.append(format_content_line("TRANSP", event.transparency.value))
     if event.status is not None:

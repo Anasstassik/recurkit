@@ -229,3 +229,30 @@ def test_utc_event_with_a_zoned_recurrence_id_is_written_back() -> None:
     assert [override.recurrence_id for override in again.overrides] == [
         datetime(2026, 1, 6, 9, tzinfo=UTC)
     ]
+
+
+def test_event_with_a_dtstart_in_a_gap_is_written_back_with_the_same_starts() -> None:
+    text = "\r\n".join(
+        [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:x",
+            "BEGIN:VEVENT",
+            "UID:gap",
+            "DTSTART;TZID=America/New_York:20250309T023000",
+            "RRULE:FREQ=DAILY;COUNT=3",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ]
+    )
+    (event,) = parse_ics(text)
+    edt = timezone(timedelta(hours=-4))
+    assert list(event.starts()) == [
+        datetime(2025, 3, 9, 3, 30, tzinfo=edt),
+        datetime(2025, 3, 10, 2, 30, tzinfo=edt),
+        datetime(2025, 3, 11, 2, 30, tzinfo=edt),
+    ]
+    written = format_calendar([event])
+    assert "DTSTART;TZID=America/New_York:20250309T023000\r\n" in written
+    (again,) = parse_ics(written)
+    assert list(again.starts()) == list(event.starts())

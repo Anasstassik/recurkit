@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime, timedelta
 
 from recurkit import Series, parse_ics
-from recurkit.ical import EventStatus
+from recurkit.ical import EventStatus, format_calendar
 from recurkit.series import load_series
 from tests.values import moment
 
@@ -99,7 +99,8 @@ def test_all_day_range_moves_by_days_and_is_written_back() -> None:
     series = load_series(parse_ics(text))["sync"]
     starts = [item.start for item in series.instances()]
     assert starts == [date(2026, 1, 5), date(2026, 1, 14), date(2026, 1, 21)]
-    assert [event.this_and_future for event in series.events()] == [False, True]
+    again = load_series(parse_ics(format_calendar(series.events())))["sync"]
+    assert [item.start for item in again.instances()] == starts
 
 
 def test_load_series_keys_masters_by_uid_and_skips_lonely_overrides() -> None:
@@ -111,3 +112,15 @@ def test_load_series_keys_masters_by_uid_and_skips_lonely_overrides() -> None:
     loaded = load_series(parse_ics(text))
     assert list(loaded) == ["sync"]
     assert loaded["sync"].uid == "sync"
+
+
+def test_ser_08_thisandfuture_override_is_written_back_with_its_range() -> None:
+    series = _series(_future("20260326T100000", "20260326T113000", "SUMMARY:Sync v2"))
+    again = load_series(parse_ics(format_calendar(series.events())))["sync"]
+    assert _walls(again) == _walls(series)
+
+
+def test_thisandfuture_override_is_written_with_the_range_parameter() -> None:
+    series = _series(_future("20260326T100000", "20260326T113000"))
+    text = format_calendar(series.events())
+    assert "RECURRENCE-ID;TZID=Europe/Kyiv;RANGE=THISANDFUTURE:20260326T100000\r\n" in text
