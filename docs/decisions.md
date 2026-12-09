@@ -227,9 +227,10 @@ the series zone, so a 10:00 → 11:30 change stays at 11:30 after a DST change
 cancelled THISANDFUTURE override ends the series. The latest such override at
 or before an instance applies, and a single override of that instance wins
 over it. A window query widens its search by the largest shift, so an instance
-moved into the window from outside is found. Instances keep the order of the
-rule; a shift larger than the gap between two instances can reorder them, and
-RecurKit does not reorder them back. `load_series(calendar)` builds one
+moved into the window from outside is found. Instances come in order of their
+start, as D-14 says, also when a shift moves one past the next: the listing
+reads ahead by the largest shift (plus a day for a change of UTC offset) and
+stays lazy. `load_series(calendar)` builds one
 `Series` per master by UID; an override without its master stays a standalone
 event, as in D-13. `recurkit expand` lists the instances of each series, with
 moved, cancelled and THISANDFUTURE overrides applied.
@@ -385,11 +386,20 @@ RECURRENCE-ID and moves the range override to the first later instance that
 has no single override of its own, with the same wall-clock shift and fields.
 The instances read back are the same. If every instance before the next range
 override has its own single override, the range changes nothing and is not
-written.
+written. In memory `Series` still keeps it, so `restore` of one of those
+instances before writing gives the values of the range; after writing and
+reading back it gives the values of the master.
 
 `split` cuts a range override that started before the cut point: the new
 series gets a range override at the cut point with the same shift and
-fields, so both parts keep every instance as it was (SER-06, SER-08). Tests:
+fields, so both parts keep every instance as it was (SER-06, SER-08). It
+splits the overrides as `Series` holds them (`Series.changes()`), not as they
+are written, so a range hidden under single changes is neither lost nor given
+twice to the new series. The model-based test
+`tests/stateful/test_series_range_machine.py` (PP6) checks every rule here
+together with D-23. Tests:
 `test_ser_06_split_after_a_thisandfuture_override_keeps_the_moved_instances`,
 `test_ser_08_cancelling_the_first_moved_instance_can_be_written_back`,
-`test_range_under_overridden_instances_is_written_from_the_first_free_one`.
+`test_range_under_overridden_instances_is_written_from_the_first_free_one`,
+`test_ser_06_split_keeps_a_range_hidden_under_a_single_change`,
+`test_instances_come_in_start_order_when_a_range_moves_one_past_another`.

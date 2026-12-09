@@ -278,3 +278,56 @@ def test_hourly_windows_around_the_end_of_summer_time_agree_with_the_full_listin
             high = low + timedelta(hours=1)
             window = [moment(item.start) for item in series.between(low, high)]
             assert window == [value for value in every if low <= value < high]
+
+
+def test_ser_08_ranges_listed_in_reverse_apply_in_order_of_their_recurrence_id() -> None:
+    series = _series(
+        _future("20260402T100000", "20260402T120000", "SUMMARY:Late"),
+        _future("20260326T100000", "20260326T110000", "SUMMARY:Early"),
+    )
+    assert _walls(series) == [
+        ("03-19 10:00", "Sync"),
+        ("03-26 11:00", "Early"),
+        ("04-02 12:00", "Late"),
+        ("04-09 12:00", "Late"),
+        ("04-16 12:00", "Late"),
+    ]
+
+
+def test_instances_come_in_start_order_when_a_range_moves_one_past_another() -> None:
+    series = _series(
+        _future("20260326T100000", "20260403T090000", "SUMMARY:Next week"),
+        _future("20260402T100000", "20260402T100000", "SUMMARY:Back"),
+    )
+    assert _walls(series) == [
+        ("03-19 10:00", "Sync"),
+        ("04-02 10:00", "Back"),
+        ("04-03 09:00", "Next week"),
+        ("04-09 10:00", "Back"),
+        ("04-16 10:00", "Back"),
+    ]
+    low = datetime(2026, 3, 31, tzinfo=UTC)
+    window = [f"{item.start:%m-%d}" for item in series.between(low, low + timedelta(days=4))]
+    assert window == ["04-02", "04-03"]
+
+
+def test_ser_06_split_keeps_a_range_hidden_under_a_single_change() -> None:
+    series = _series(_future("20260326T100000", "20260326T113000", "SUMMARY:Sync v2"))
+    rid = datetime(2026, 3, 26, 8, tzinfo=UTC)
+    series.cancel(rid)
+    head, tail = split(series, datetime(2026, 4, 2, 7, tzinfo=UTC), uid="sync-2")
+    restored = head.restore(rid)
+    assert restored is not None and (f"{restored.start:%H:%M}", restored.summary) == (
+        "11:30",
+        "Sync v2",
+    )
+    again = _written_back(tail)
+    assert (
+        _walls(again)
+        == _walls(tail)
+        == [
+            ("04-02 11:30", "Sync v2"),
+            ("04-09 11:30", "Sync v2"),
+            ("04-16 11:30", "Sync v2"),
+        ]
+    )

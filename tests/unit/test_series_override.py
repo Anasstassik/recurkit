@@ -153,3 +153,26 @@ def test_utc_series_keeps_every_recurrence_id_and_start_in_utc() -> None:
         (UTC, UTC),
         (UTC, UTC),
     ]
+
+
+def _with_dates(*lines: str) -> Series:
+    (master,) = parse_ics(CALENDAR.replace("END:VEVENT", "\n".join([*lines, "END:VEVENT"])))
+    return Series.from_event(master)
+
+
+def test_ser_04_an_instance_added_by_rdate_can_be_cancelled_and_moved() -> None:
+    series = _with_dates("RDATE;TZID=Europe/Kyiv:20260112T090000")
+    assert series.cancel(_at(12)).cancelled
+    assert [item.start for item in series.instances()] == [_at(day) for day in (5, 6, 7, 8, 9)]
+    series.restore(_at(12))
+    moved = series.override(_at(12), start=_at(12, 10))
+    assert moved.start == _at(12, 10)
+
+
+def test_ser_05_a_date_removed_by_exdate_cannot_be_changed() -> None:
+    series = _with_dates("EXDATE;TZID=Europe/Kyiv:20260107T090000")
+    assert not series.is_instance(_at(7))
+    with pytest.raises(SeriesError):
+        series.cancel(_at(7))
+    with pytest.raises(SeriesError):
+        series.restore(_at(7))

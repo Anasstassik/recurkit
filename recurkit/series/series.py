@@ -190,10 +190,24 @@ class Series:
             value = datetime.combine(value, time.min, tzinfo=zone)
         return self.canonical(value, "bound")
 
+    def _in_start_order(self, items: Iterator[Instance]) -> Iterator[Instance]:
+        if not self._futures:
+            yield from items
+            return
+        reach = self._reach + (_OFFSET_CHANGE if self.master.tzid else timedelta(0))
+        pending: list[tuple[tuple[datetime, datetime], Instance]] = []
+        for item in items:
+            limit = sort_key(item.recurrence_id) - reach
+            while pending and pending[0][0][0] < limit:
+                yield heapq.heappop(pending)[1]
+            heapq.heappush(pending, (item.key, item))
+        while pending:
+            yield heapq.heappop(pending)[1]
+
     def _merged(self, starts: Iterable[Occurrence], extra: list[Instance]) -> Iterator[Instance]:
         plain = (self._plain(start) for start in starts if start not in self._overrides)
         ordered = sorted(extra, key=lambda item: item.key)
-        return heapq.merge(plain, ordered, key=lambda item: item.key)
+        return heapq.merge(self._in_start_order(plain), ordered, key=lambda item: item.key)
 
     def instances(self, *, include_cancelled: bool = False) -> Iterator[Instance]:
         for item in self._merged(self.master.starts(), list(self._overrides.values())):
@@ -280,6 +294,9 @@ class Series:
             provider=self.master.provider,
             recurrence_id=item.recurrence_id,
         )
+
+    def changes(self) -> list[Event]:
+        return [*(self._override_event(item) for item in self.overrides), *self._futures]
 
     def events(self) -> list[Event]:
         singles = [self._override_event(item) for item in self.overrides]
