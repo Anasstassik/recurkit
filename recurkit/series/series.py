@@ -4,12 +4,24 @@ import heapq
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator
 from dataclasses import replace
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from recurkit.errors import SeriesError
 from recurkit.expand import Occurrence
 from recurkit.ical import Event, EventStatus, Transparency
 from recurkit.series.instance import Instance, same_kind, sort_key
+
+_OFFSET_CHANGE = timedelta(days=1)
+
+
+def _shifted(value: Occurrence, delta: timedelta) -> Occurrence:
+    try:
+        return value + delta
+    except OverflowError:
+        later = delta > timedelta(0)
+        if isinstance(value, datetime):
+            return (datetime.max if later else datetime.min).replace(tzinfo=value.tzinfo)
+        return date.max if later else date.min
 
 
 class Series:
@@ -198,11 +210,20 @@ class Series:
             for item in self._overrides.values()
             if window[0] <= sort_key(item.start) < window[1]
         ]
-        starts = self.master.starts_between(low - self._reach, high + self._reach)
+        starts = self.master.starts_between(*self._search_window(low, high))
         for item in self._merged(starts, moved):
             inside = window[0] <= sort_key(item.start) < window[1]
             if inside and (include_cancelled or not item.cancelled):
                 yield item
+
+    def _search_window(self, low: Occurrence, high: Occurrence) -> tuple[Occurrence, Occurrence]:
+        zone, provider = self.master.tzid, self.master.provider
+        if not isinstance(low, datetime) or not isinstance(high, datetime) or not zone:
+            return _shifted(low, -self._reach), _shifted(high, self._reach)
+        assert provider is not None
+        reach = self._reach + _OFFSET_CHANGE
+        low_wall, high_wall = provider.to_local(zone, low), provider.to_local(zone, high)
+        return _shifted(low_wall, -reach), _shifted(high_wall, reach)
 
     def _existing(self, recurrence_id: Occurrence) -> Instance:
         current = self.instance(recurrence_id)

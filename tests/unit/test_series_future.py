@@ -32,7 +32,11 @@ def _future(rid: str, start: str, *extra: str) -> list[str]:
 
 
 def _series(*overrides: list[str]) -> Series:
-    return load_series(parse_ics(_ics(MASTER, *overrides)))["sync"]
+    return _series_of(MASTER, *overrides)
+
+
+def _series_of(master: list[str], *overrides: list[str]) -> Series:
+    return load_series(parse_ics(_ics(master, *overrides)))["sync"]
 
 
 def _walls(series: Series, **kwargs: bool) -> list[tuple[str, str]]:
@@ -193,3 +197,84 @@ def test_range_whose_instances_are_all_overridden_is_not_written() -> None:
     assert _walls(_written_back(series), include_cancelled=True) == _walls(
         series, include_cancelled=True
     )
+
+
+def _night(zone: str, start: str) -> list[str]:
+    return [
+        "SUMMARY:Night",
+        f"DTSTART;TZID={zone}:{start}",
+        "DURATION:PT30M",
+        "RRULE:FREQ=DAILY;COUNT=3",
+    ]
+
+
+def test_window_finds_an_instance_moved_into_it_across_the_end_of_summer_time() -> None:
+    series = _series_of(
+        _night(KYIV, "20261024T023000"), _future("20261024T023000", "20261024T043000")
+    )
+    low = datetime(2026, 10, 25, 2, tzinfo=UTC)
+    window = list(series.between(low, low + timedelta(hours=1)))
+    assert [moment(item.start) for item in window] == [datetime(2026, 10, 25, 2, 30, tzinfo=UTC)]
+
+
+def test_window_near_the_last_day_of_the_calendar_keeps_the_range_override() -> None:
+    last_days = ["SUMMARY:Last", "DTSTART:99991229T090000Z", "RRULE:FREQ=DAILY"]
+    series = _series_of(
+        last_days,
+        ["RECURRENCE-ID;RANGE=THISANDFUTURE:99991230T090000Z", "DTSTART:99991230T100000Z"],
+    )
+    low = datetime(9999, 12, 31, tzinfo=UTC)
+    window = list(series.between(low, low + timedelta(hours=23)))
+    assert [moment(item.start) for item in window] == [datetime(9999, 12, 31, 10, tzinfo=UTC)]
+
+
+def test_window_near_the_first_day_of_the_calendar_keeps_the_range_override() -> None:
+    first_days = ["SUMMARY:First", "DTSTART:00010101T090000Z", "RRULE:FREQ=DAILY;COUNT=3"]
+    series = _series_of(
+        first_days,
+        ["RECURRENCE-ID;RANGE=THISANDFUTURE:00010102T090000Z", "DTSTART:00010102T080000Z"],
+    )
+    low = datetime(1, 1, 1, tzinfo=UTC)
+    window = list(series.between(low, low + timedelta(days=2)))
+    assert [moment(item.start) for item in window] == [
+        datetime(1, 1, 1, 9, tzinfo=UTC),
+        datetime(1, 1, 2, 8, tzinfo=UTC),
+    ]
+
+
+def test_hourly_windows_around_the_end_of_summer_time_agree_with_the_full_listing() -> None:
+    cases = [
+        (
+            KYIV,
+            "20261023T013000",
+            "20261024T013000",
+            "20261024T043000",
+            datetime(2026, 10, 24, 18, tzinfo=UTC),
+        ),
+        (
+            KYIV,
+            "20261023T043000",
+            "20261024T043000",
+            "20261024T013000",
+            datetime(2026, 10, 24, 18, tzinfo=UTC),
+        ),
+        (
+            "America/New_York",
+            "20261030T003000",
+            "20261031T003000",
+            "20261031T033000",
+            datetime(2026, 11, 1, tzinfo=UTC),
+        ),
+    ]
+    for zone, start, rid, moved, first in cases:
+        override = [
+            f"RECURRENCE-ID;RANGE=THISANDFUTURE;TZID={zone}:{rid}",
+            f"DTSTART;TZID={zone}:{moved}",
+        ]
+        series = _series_of(_night(zone, start), override)
+        every = [moment(item.start) for item in series.instances()]
+        for hour in range(24):
+            low = first + timedelta(hours=hour)
+            high = low + timedelta(hours=1)
+            window = [moment(item.start) for item in series.between(low, high)]
+            assert window == [value for value in every if low <= value < high]
