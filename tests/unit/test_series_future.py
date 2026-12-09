@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from recurkit import Series, parse_ics
 from recurkit.ical import EventStatus, format_calendar
-from recurkit.series import load_series
+from recurkit.series import load_series, split
 from tests.values import moment
 
 KYIV = "Europe/Kyiv"
@@ -124,3 +124,72 @@ def test_thisandfuture_override_is_written_with_the_range_parameter() -> None:
     series = _series(_future("20260326T100000", "20260326T113000"))
     text = format_calendar(series.events())
     assert "RECURRENCE-ID;TZID=Europe/Kyiv;RANGE=THISANDFUTURE:20260326T100000\r\n" in text
+
+
+def _written_back(series: Series) -> Series:
+    return load_series(parse_ics(format_calendar(series.events())))[series.uid]
+
+
+def test_ser_06_split_after_a_thisandfuture_override_keeps_the_moved_instances() -> None:
+    series = _series(_future("20260326T100000", "20260326T113000", "SUMMARY:Sync v2"))
+    head, tail = split(series, datetime(2026, 4, 9, 7, tzinfo=UTC), uid="sync-2")
+    assert _walls(head) == [
+        ("03-19 10:00", "Sync"),
+        ("03-26 11:30", "Sync v2"),
+        ("04-02 11:30", "Sync v2"),
+    ]
+    assert _walls(tail) == [("04-09 11:30", "Sync v2"), ("04-16 11:30", "Sync v2")]
+    assert _walls(_written_back(tail)) == _walls(tail)
+
+
+def test_ser_06_split_on_an_overridden_instance_keeps_the_range_for_later_ones() -> None:
+    series = _series(_future("20260326T100000", "20260326T113000", "SUMMARY:Sync v2"))
+    series.override(datetime(2026, 4, 9, 7, tzinfo=UTC), summary="Sync (demo)")
+    _, tail = split(series, datetime(2026, 4, 9, 7, tzinfo=UTC), uid="sync-2")
+    expected = [("04-09 11:30", "Sync (demo)"), ("04-16 11:30", "Sync v2")]
+    assert _walls(tail) == expected
+    assert _walls(_written_back(tail)) == expected
+
+
+def test_ser_06_split_after_a_cancelling_range_keeps_the_tail_cancelled() -> None:
+    series = _series(_future("20260326T100000", "20260326T100000", "STATUS:CANCELLED"))
+    _, tail = split(series, datetime(2026, 4, 9, 7, tzinfo=UTC), uid="sync-2")
+    assert _walls(tail) == []
+    assert len(list(tail.instances(include_cancelled=True))) == 2
+
+
+def test_ser_08_cancelling_the_first_moved_instance_can_be_written_back() -> None:
+    series = _series(_future("20260326T100000", "20260326T113000", "SUMMARY:Sync v2"))
+    series.cancel(datetime(2026, 3, 26, 8, tzinfo=UTC))
+    assert _walls(_written_back(series)) == [
+        ("03-19 10:00", "Sync"),
+        ("04-02 11:30", "Sync v2"),
+        ("04-09 11:30", "Sync v2"),
+        ("04-16 11:30", "Sync v2"),
+    ]
+
+
+def test_range_under_overridden_instances_is_written_from_the_first_free_one() -> None:
+    series = _series(
+        _future("20260326T100000", "20260326T113000", "SUMMARY:Sync v2"),
+        _future("20260416T100000", "20260416T090000", "SUMMARY:Sync v3"),
+    )
+    series.cancel(datetime(2026, 3, 26, 8, tzinfo=UTC))
+    series.override(datetime(2026, 4, 2, 7, tzinfo=UTC), summary="Moved")
+    ranges = [event.recurrence_id for event in series.events() if event.this_and_future]
+    assert ranges == [datetime(2026, 4, 9, 7, tzinfo=UTC), datetime(2026, 4, 16, 7, tzinfo=UTC)]
+    assert _walls(_written_back(series), include_cancelled=True) == _walls(
+        series, include_cancelled=True
+    )
+
+
+def test_range_whose_instances_are_all_overridden_is_not_written() -> None:
+    series = _series(
+        _future("20260409T100000", "20260409T113000", "SUMMARY:Sync v2"),
+        _future("20260416T100000", "20260416T090000", "SUMMARY:Sync v3"),
+    )
+    series.cancel(datetime(2026, 4, 9, 7, tzinfo=UTC))
+    assert [event.summary for event in series.events() if event.this_and_future] == ["Sync v3"]
+    assert _walls(_written_back(series), include_cancelled=True) == _walls(
+        series, include_cancelled=True
+    )

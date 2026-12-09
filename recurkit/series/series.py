@@ -106,6 +106,34 @@ class Series:
         position = bisect_right(self._future_keys, sort_key(recurrence_id))
         return self._futures[position - 1] if position else None
 
+    def _continued(self, change: Event, recurrence_id: Occurrence) -> Event:
+        start = self._moved(recurrence_id, change)
+        return replace(change, uid=self.uid, recurrence_id=recurrence_id, start=start, line=0)
+
+    def range_in_force(self, recurrence_id: Occurrence) -> Event | None:
+        value = self.canonical(recurrence_id, "RECURRENCE-ID")
+        change = self._change_for(value)
+        if change is None or self._rid(change) == value:
+            return None
+        return self._continued(change, value)
+
+    def _next_start(self, value: Occurrence) -> Occurrence | None:
+        if self.master.recurrence is not None:
+            return self.master.recurrence.after(value)
+        return next((start for start in self.master.starts() if start > value), None)
+
+    def _written_range(self, index: int) -> Event | None:
+        change = self._futures[index]
+        value: Occurrence | None = self._rid(change)
+        limit = self._futures[index + 1] if index + 1 < len(self._futures) else None
+        while value is not None and value in self._overrides:
+            value = self._next_start(value)
+            if limit is not None and value is not None and value >= self._rid(limit):
+                return None
+        if value is None:
+            return None
+        return change if value == self._rid(change) else self._continued(change, value)
+
     def _plain(self, recurrence_id: Occurrence) -> Instance:
         base = Instance.of_master(self.master, recurrence_id)
         change = self._change_for(recurrence_id)
@@ -234,7 +262,8 @@ class Series:
 
     def events(self) -> list[Event]:
         singles = [self._override_event(item) for item in self.overrides]
-        return [self.master, *singles, *self._futures]
+        ranges = [self._written_range(index) for index in range(len(self._futures))]
+        return [self.master, *singles, *(event for event in ranges if event is not None)]
 
     def __repr__(self) -> str:
         return f"Series({self.uid!r}, overrides={len(self._overrides)})"

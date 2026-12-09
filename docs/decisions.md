@@ -374,3 +374,22 @@ did (D-25). The bound is never smaller than the real count, so a rule that
 has values is not affected; a property test checks that every rule judged
 unreachable has no value in its first 60 periods. The defect was found by the
 window-query properties prepared for the next commit.
+
+## D-33. A range override next to a single change of the same instance
+
+`Series` keeps single overrides and THISANDFUTURE overrides apart, so one
+instance can carry both: for example the instance of 26.03 that starts the
+range "11:30, Sync v2" is later cancelled. The file allows one VEVENT per
+RECURRENCE-ID (D-13), so `Series.events()` writes the single override at that
+RECURRENCE-ID and moves the range override to the first later instance that
+has no single override of its own, with the same wall-clock shift and fields.
+The instances read back are the same. If every instance before the next range
+override has its own single override, the range changes nothing and is not
+written.
+
+`split` cuts a range override that started before the cut point: the new
+series gets a range override at the cut point with the same shift and
+fields, so both parts keep every instance as it was (SER-06, SER-08). Tests:
+`test_ser_06_split_after_a_thisandfuture_override_keeps_the_moved_instances`,
+`test_ser_08_cancelling_the_first_moved_instance_can_be_written_back`,
+`test_range_under_overridden_instances_is_written_from_the_first_free_one`.

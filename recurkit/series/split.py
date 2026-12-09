@@ -84,4 +84,7 @@ def split(series: Series, at: Occurrence, *, uid: str) -> tuple[Series, Series]:
     overrides = series.events()[1:]
     early = [event for event in overrides if _before(event, at)]
     late = [replace(event, uid=uid) for event in overrides if not _before(event, at)]
+    carried = series.range_in_force(at)
+    if carried is not None:
+        late.append(replace(carried, uid=uid))
     return Series(head, early), Series(replace(tail, uid=uid, start=recurrence.coerce(at)), late)
