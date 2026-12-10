@@ -1,7 +1,7 @@
-from recurkit.timezones.fake import AnnualSwitch, FakeProvider, FakeZone, SyntheticZone, Transition
+from recurkit.timezones.fake import AnnualSwitch, FakeProvider, FakeZone, SyntheticZone
 from recurkit.timezones.frame import ZoneFrame
 from recurkit.timezones.posix import PosixProvider, PosixZone, parse_posix_tz
-from recurkit.timezones.provider import LocalTimeKind, ResolvedTime, TimeZoneProvider
+from recurkit.timezones.provider import LocalTimeKind, ResolvedTime, TimeZoneProvider, Transition
 from recurkit.timezones.zoneinfo_provider import ZoneInfoProvider
 
 __all__ = [

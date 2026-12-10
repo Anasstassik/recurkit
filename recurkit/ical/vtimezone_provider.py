@@ -7,9 +7,11 @@ from datetime import UTC, datetime, timedelta
 from recurkit.errors import TimeZoneError
 from recurkit.expand import before, occurrences
 from recurkit.ical.vtimezone import Observance, VTimezone
-from recurkit.timezones import TimeZoneProvider
+from recurkit.timezones import TimeZoneProvider, Transition
 
-_LAST_LOCAL = datetime.max - timedelta(days=2)
+_OFFSET_ROOM = timedelta(days=2)
+_EARLIEST_UTC = datetime.min + _OFFSET_ROOM
+_LATEST_UTC = datetime.max - _OFFSET_ROOM
 
 
 def onsets(observance: Observance, until: datetime) -> Iterator[datetime]:
@@ -37,7 +39,7 @@ def last_onset(observance: Observance, local: datetime) -> datetime | None:
 
 def _local(instant: datetime, offset: timedelta) -> datetime:
     utc = instant.astimezone(UTC).replace(tzinfo=None)
-    return min(utc, _LAST_LOCAL) + offset
+    return min(max(utc, _EARLIEST_UTC), _LATEST_UTC) + offset
 
 
 class ZoneTransitions:
@@ -55,13 +57,13 @@ class ZoneTransitions:
             latest = change if latest is None else max(latest, change)
         return self.initial if latest is None else latest[1]
 
-    def transitions(self, until: datetime) -> list[tuple[datetime, timedelta]]:
+    def transitions(self, until: datetime) -> list[Transition]:
         changes = sorted(
-            ((local - o.offset_from).replace(tzinfo=UTC), o.offset_to)
+            Transition((local - o.offset_from).replace(tzinfo=UTC), o.offset_to)
             for o in self.zone.observances
             for local in onsets(o, _local(until, o.offset_from))
         )
-        return [(at, offset) for at, offset in changes if at <= until]
+        return [change for change in changes if change.at <= until]
 
 
 class VTimezoneProvider(TimeZoneProvider):
@@ -86,7 +88,7 @@ class VTimezoneProvider(TimeZoneProvider):
             raise TimeZoneError("unknown time zone", tzid=tzid)
         return self.fallback.utc_offset(tzid, instant)
 
-    def transitions(self, tzid: str, until: datetime) -> list[tuple[datetime, timedelta]]:
+    def transitions(self, tzid: str, until: datetime) -> list[Transition]:
         zone = self._zones.get(tzid)
         if zone is None:
             raise TimeZoneError("the zone has no VTIMEZONE in this calendar", tzid=tzid)

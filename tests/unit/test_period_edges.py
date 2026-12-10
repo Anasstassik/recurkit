@@ -39,7 +39,7 @@ def test_resolve_keeps_the_requested_wall_time_of_a_gap() -> None:
     provider = ZoneInfoProvider()
     resolved = provider.resolve("Europe/Kyiv", datetime(2026, 3, 29, 3, 30))
     assert resolved.kind is LocalTimeKind.GAP
-    assert resolved.local == datetime(2026, 3, 29, 3, 30)
+    assert resolved.requested == datetime(2026, 3, 29, 3, 30)
     assert resolved.instant == datetime(2026, 3, 29, 1, 30, tzinfo=UTC)
     assert resolved.instant.tzinfo is UTC
     assert resolved.offset == timedelta(hours=3)

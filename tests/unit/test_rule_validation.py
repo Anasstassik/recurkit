@@ -1,14 +1,20 @@
 from datetime import UTC, date, datetime
+from typing import TypedDict, Unpack
 
 import pytest
 
 from recurkit import RuleValidationError
-from recurkit.rule import Rule, RuleParts, parse_rrule
+from recurkit.rule import Frequency, Rule, RuleParts, parse_rrule
 from recurkit.rule.validation import find_violations, validate
 
 
-def _requirement(text: str, **kwargs: object) -> str:
-    rule = parse_rrule(text, **kwargs)  # type: ignore[arg-type]
+class _ParseArgs(TypedDict, total=False):
+    dtstart: date | datetime
+    tzid: str
+
+
+def _requirement(text: str, **kwargs: Unpack[_ParseArgs]) -> str:
+    rule = parse_rrule(text, **kwargs)
     with pytest.raises(RuleValidationError) as info:
         validate(rule)
     return info.value.requirement_id
@@ -85,6 +91,31 @@ def test_rrule_15_by_set_pos_needs_another_by_part() -> None:
 
 
 def test_find_violations_reports_every_problem() -> None:
-    rule = RuleParts("WEEKLY", interval=0, count=2, until=date(2026, 1, 1), by_month_day=(1,))  # type: ignore[arg-type]
+    rule = RuleParts(
+        Frequency.WEEKLY, interval=0, count=2, until=date(2026, 1, 1), by_month_day=(1,)
+    )
     ids = [error.requirement_id for error in find_violations(rule)]
     assert ids == ["RRULE-05", "RRULE-07", "RRULE-14"]
+
+
+@pytest.mark.parametrize(
+    ("text", "requirement_id", "part", "value"),
+    [
+        ("FREQ=DAILY;BYMONTHDAY=1,40", "RRULE-06", "BYMONTHDAY", 40),
+        ("FREQ=DAILY;BYMONTH=13", "RRULE-06", "BYMONTH", 13),
+        ("FREQ=DAILY;BYHOUR=9;BYMINUTE=61", "RRULE-27", "BYMINUTE", 61),
+        ("FREQ=YEARLY;BYDAY=60MO", "RRULE-06", "BYDAY ordinal", 60),
+        ("FREQ=DAILY;INTERVAL=0", "RRULE-05", "INTERVAL", 0),
+    ],
+)
+def test_a_value_out_of_range_names_its_part_and_value(
+    text: str, requirement_id: str, part: str, value: int
+) -> None:
+    with pytest.raises(RuleValidationError) as caught:
+        Rule.parse(text, dtstart=datetime(2026, 1, 1, 9))
+    assert (caught.value.requirement_id, caught.value.part, caught.value.value) == (
+        requirement_id,
+        part,
+        value,
+    )
+    assert caught.value.message.startswith(f"{part} ")

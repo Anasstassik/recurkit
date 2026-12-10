@@ -8,9 +8,8 @@ from datetime import UTC, datetime, time
 from enum import Enum
 
 from recurkit.errors import BoundKindError, QueryError, RuleValidationError
-from recurkit.expand import (
-    Occurrence,
-    ValidityCheck,
+from recurkit.expand import Occurrence, ValidityCheck
+from recurkit.expand.internal import (
     can_jump,
     candidates,
     effective_until,
@@ -89,6 +88,12 @@ class RecurrenceSet:
         self.exdates = frozenset(self._place(v) for v in explicit[1])
         shifted = self._shifted_start()
         self._explicit = tuple(unique_sorted((*self.rdates, *shifted)))
+        self._built = True
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if getattr(self, "_built", False):
+            raise AttributeError(f"a RecurrenceSet cannot be changed: build a new one ({name})")
+        super().__setattr__(name, value)
 
     def _shifted_start(self) -> tuple[Occurrence, ...]:
         dtstart = self.rule.require_dtstart()

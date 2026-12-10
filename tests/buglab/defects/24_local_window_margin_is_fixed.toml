@@ -7,4 +7,4 @@ tests = ["tests/unit/test_zone_frame.py::test_local_window_across_a_dst_fold_kee
 find = '''
         return probe(local, sign * self.margin(bound, sign)).replace(tzinfo=None)'''
 replace = '''
-        return probe(local, sign * _REACH).replace(tzinfo=None)'''
+        return probe(local, sign * OFFSET_PROBE).replace(tzinfo=None)'''

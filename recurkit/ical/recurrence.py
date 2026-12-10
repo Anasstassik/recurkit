@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from recurkit.calendar_math import ascii_upper
-from recurkit.errors import ICalParseError, RuleValidationError
+from recurkit.errors import ICalParseError, RuleSyntaxError, RuleValidationError
 from recurkit.expand import Occurrence
 from recurkit.ical.contentline import ContentLine, parse_content_lines, split_values
 from recurkit.recurrence_set import RecurrenceSet
@@ -30,10 +30,8 @@ def parse_date_value(text: str, line: ContentLine) -> DateValue:
         raise ICalParseError(f"{line.name} cannot have VALUE={kind}", line=line.line)
     try:
         value = parse_date_or_datetime(text)
-    except RuleValidationError:
-        raise
-    except ValueError as exc:
-        raise ICalParseError(f"{line.name}: {exc}", line=line.line) from None
+    except RuleSyntaxError as exc:
+        raise ICalParseError(f"{line.name}: {exc.message}", line=line.line) from None
     if (kind == "DATE") != (not isinstance(value, datetime)):
         raise ICalParseError(f"{line.name}: {text!r} is not a {kind} value", line=line.line)
     tzid = line.zone_id()

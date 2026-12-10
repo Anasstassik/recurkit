@@ -4,5 +4,5 @@ file = "recurkit/timezones/provider.py"
 tests = ["tests/unit/test_period_edges.py::test_resolve_keeps_the_requested_wall_time_of_a_gap"]
 
 [[edits]]
-find = "        before = self._safe_offset(tzid, probe(as_if_utc, -_PROBE))"
-replace = "        before = self._safe_offset(tzid, probe(as_if_utc, _PROBE))"
+find = "        before = self._safe_offset(tzid, probe(as_if_utc, -OFFSET_PROBE))"
+replace = "        before = self._safe_offset(tzid, probe(as_if_utc, OFFSET_PROBE))"

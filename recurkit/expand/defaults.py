@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from math import gcd
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from recurkit.calendar_math import MONTHS_IN_YEAR, Weekday
 from recurkit.rule.model import Frequency, Rule, WeekdayNum
@@ -23,6 +23,16 @@ _WEEKDAY_REPEATS = {
 _MONTH_DAY_REPEATS = {Frequency.DAILY: 1, Frequency.MONTHLY: 1, Frequency.YEARLY: 12}
 
 
+DayFrequency = Literal[Frequency.YEARLY, Frequency.MONTHLY, Frequency.WEEKLY, Frequency.DAILY]
+
+
+def day_frequency(freq: Frequency) -> DayFrequency:
+    match freq:
+        case Frequency.YEARLY | Frequency.MONTHLY | Frequency.WEEKLY | Frequency.DAILY:
+            return freq
+    raise ValueError(f"{freq.value} has no day-level plan")
+
+
 class NthWeekday(NamedTuple):
     weekday: Weekday
     n: int
@@ -30,7 +40,7 @@ class NthWeekday(NamedTuple):
 
 @dataclass(frozen=True)
 class ExpansionPlan:
-    freq: Frequency
+    freq: DayFrequency
     interval: int
     start: date
     first: date | datetime
@@ -122,7 +132,7 @@ def plan_for(rule: Rule) -> ExpansionPlan:
         by_month_day = (start.day,)
 
     return ExpansionPlan(
-        freq=rule.freq,
+        freq=day_frequency(rule.freq),
         interval=rule.interval,
         start=start,
         first=dtstart,

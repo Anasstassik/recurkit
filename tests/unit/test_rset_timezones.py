@@ -1,4 +1,6 @@
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta, timezone
+from typing import TypedDict, Unpack
 
 import pytest
 
@@ -10,9 +12,14 @@ FAKE = FakeProvider()
 EE = "Fake/EasternEurope"
 
 
-def _rset(text: str, dtstart: datetime, **kwargs: object) -> RecurrenceSet:
+class _Explicit(TypedDict, total=False):
+    rdates: Iterable[datetime]
+    exdates: Iterable[datetime]
+
+
+def _rset(text: str, dtstart: datetime, **kwargs: Unpack[_Explicit]) -> RecurrenceSet:
     rule = Rule.parse(text, dtstart=dtstart, tzid=EE)
-    return RecurrenceSet(rule, provider=FAKE, **kwargs)  # type: ignore[arg-type]
+    return RecurrenceSet(rule, provider=FAKE, **kwargs)
 
 
 def test_tz_03_rule_instance_in_gap_is_dropped_and_not_counted() -> None:

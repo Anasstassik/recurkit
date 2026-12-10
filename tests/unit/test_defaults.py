@@ -1,8 +1,10 @@
 from datetime import date, datetime, time
 
+import pytest
+
 from recurkit import Frequency, Rule, Weekday
 from recurkit.expand import plan_for
-from recurkit.expand.defaults import NthWeekday
+from recurkit.expand.defaults import NthWeekday, day_frequency
 
 DTSTART = datetime(2026, 3, 15, 10, 30)
 
@@ -54,3 +56,9 @@ def test_monthly_interval_reaches_a_month_exactly_when_its_cycle_passes_it() -> 
                     dtstart=datetime(2026, start_month, 1, 9),
                 )
                 assert plan_for(rule).months_reachable() is (month in visited)
+
+
+def test_a_day_level_plan_refuses_a_sub_daily_frequency() -> None:
+    with pytest.raises(ValueError, match="HOURLY has no day-level plan"):
+        day_frequency(Frequency.HOURLY)
+    assert day_frequency(Frequency.DAILY) is Frequency.DAILY

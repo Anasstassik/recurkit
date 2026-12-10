@@ -29,7 +29,7 @@ class Series:
     def __init__(self, master: Event, overrides: Iterable[Event] = ()):
         if master.is_override:
             raise SeriesError(f"the VEVENT on line {master.line} is an override, not a master")
-        self.master = replace(master, overrides=())
+        self._master = replace(master, overrides=())
         self._overrides: dict[Occurrence, Instance] = {}
         self._futures: list[Event] = []
         for override in overrides:
@@ -40,11 +40,15 @@ class Series:
         self._futures.sort(key=lambda event: sort_key(self._rid(event)))
         self._future_keys = [sort_key(self._rid(event)) for event in self._futures]
         shifts = [abs(self._shift(event)) for event in self._futures]
-        self._reach = max(shifts, default=timedelta(0))
+        self._max_wall_shift = max(shifts, default=timedelta(0))
 
     @classmethod
     def from_event(cls, event: Event) -> Series:
         return cls(event, event.overrides)
+
+    @property
+    def master(self) -> Event:
+        return self._master
 
     @property
     def uid(self) -> str:
@@ -197,7 +201,7 @@ class Series:
         if not self._futures:
             yield from items
             return
-        reach = self._reach + (_OFFSET_CHANGE if self.master.tzid else timedelta(0))
+        reach = self._max_wall_shift + (_OFFSET_CHANGE if self.master.tzid else timedelta(0))
         pending: list[tuple[tuple[datetime, datetime], Instance]] = []
         for item in items:
             limit = sort_key(item.recurrence_id) - reach
@@ -221,20 +225,16 @@ class Series:
         self, low: Occurrence, high: Occurrence, *, include_cancelled: bool = False
     ) -> Iterator[Instance]:
         low, high = self._bound(low), self._bound(high)
-        window = sort_key(low), sort_key(high)
-        moved = [
-            item
-            for item in self._overrides.values()
-            if window[0] <= sort_key(item.start) < window[1]
-        ]
+        first, end = sort_key(low), sort_key(high)
+        moved = [item for item in self._overrides.values() if first <= sort_key(item.start) < end]
         starts = self.master.starts_between(*self._search_window(low, high))
         for item in self._merged(starts, moved):
-            inside = window[0] <= sort_key(item.start) < window[1]
+            inside = first <= sort_key(item.start) < end
             if inside and (include_cancelled or not item.cancelled):
                 yield item
 
     def _search_window(self, low: Occurrence, high: Occurrence) -> tuple[Occurrence, Occurrence]:
-        reach = self._reach + (_OFFSET_CHANGE if self.master.tzid else timedelta(0))
+        reach = self._max_wall_shift + (_OFFSET_CHANGE if self.master.tzid else timedelta(0))
         return _shifted(low, -reach), _shifted(high, reach)
 
     def _existing(self, recurrence_id: Occurrence) -> Instance:

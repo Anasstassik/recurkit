@@ -79,19 +79,20 @@ counts 1 and 3 January among the dates of 2021, as dateutil does. For
 DTSTART, RRULE, RDATE and EXDATE. VCALENDAR, VEVENT, DURATION and the CLI stay
 in stage 4.
 
-## D-09. `series` and `availability` are packages
+## D-09. `series` is a package
 
-The design document lists `series.py` and `availability.py` as single modules
-of about 550 and 600 lines. They become the packages `recurkit/series/` and
-`recurkit/availability/`, like `rule/` and `expand/`. Imports stay as planned:
-`from recurkit.series import Series`.
+The design document lists series.py and availability.py as single modules
+of about 550 and 600 lines. `series` became the package `recurkit/series/`,
+like `rule/` and `expand/`; imports stay as planned:
+`from recurkit.series import Series`. Free-time search (`availability`) was
+moved to "if time allows" after the midterm review and does not exist.
 
 ## D-10. The VTIMEZONE engine uses the rule generator
 
-`timezones/vtimezone_provider.py` computes transitions of STANDARD and
-DAYLIGHT observances with `expand`, as the design document asks. `timezones`
-stays a separate layer: it may import `expand`, but `expand`, `rule` and
-`calendar_math` still never import `timezones` (import-linter contract).
+`ical/vtimezone_provider.py` computes the onsets of STANDARD and DAYLIGHT
+observances with `expand`, as the design document asks. It lives in `ical`
+because it reads parsed VTIMEZONE components; `expand`, `rule` and
+`calendar_math` never import `timezones` or `ical` (import-linter contract).
 
 ## D-11. The CLI is not core code
 
@@ -232,9 +233,10 @@ zoned set holds one frozen `ZoneFrame(provider, tzid)`, which checks the zone
 once and does every conversion: `place` (a wall time or an instant to a value
 in the zone), `to_local`, `exists` and `local_window`. A set without a zone has
 no frame, so there is no provider without a TZID or TZID without a provider.
-`local_window` widens a window of instants by one day of local time on each
-side, because in a DST fold a wall time later than the bound's wall time can be
-an earlier instant; a unit test of the frame fails without the margin.
+`local_window` widens a window of instants by `ZoneFrame.margin`, the change of
+UTC offset within `OFFSET_PROBE` (one day) of the bound (D-26), because in a
+DST fold a wall time later than the bound's wall time can be an earlier
+instant; a unit test of the frame fails without the margin.
 
 ## D-22. Each check of the expansion happens in one place
 
@@ -299,7 +301,9 @@ INTERVAL never reaches an allowed time (`FREQ=SECONDLY;INTERVAL=2;BYSECOND=1`
 from an even second), or whose BYSETPOS is beyond the number of values in a
 period (`FREQ=SECONDLY;BYSECOND=0;BYSETPOS=2`), has no values and costs no work at all.
 A rule that matches one day a week costs about one period per day, and
-`FREQ=SECONDLY;BYSECOND=0` costs one period per value, not sixty.
+`FREQ=SECONDLY;BYSECOND=0` costs one period per value, not sixty. `time_cycle` is cached (`lru_cache`) because every query of a rule builds
+its plan again, and the cycle depends only on the unit, the offset of DTSTART
+in the day, the step and the allowed times.
 Like the other frequencies, a zoned rule is expanded in local wall-clock time,
 as dateutil does: across a DST change an HOURLY series keeps its wall times,
 and the gap and fold rules of D-05 place each value.
@@ -354,8 +358,8 @@ floating DTSTART, so the reader moves it to the local time before the change:
 that day (TZC-05). Then the rule passes the usual validation and the expand
 layer generates onsets without knowing about time zones. A broken observance
 raises `RuleValidationError` with a TZC id and a note naming the VTIMEZONE.
-Turning observances into offsets at an instant is the job of the provider in
-the next step; until then TZIDs are still resolved with zoneinfo.
+Offsets at an instant come from `VTimezoneProvider` (D-29), and which zone a
+TZID means is decided in D-30.
 
 ## D-29. Offsets from VTIMEZONE observances
 
@@ -632,3 +636,40 @@ Tests: `test_dt_06_a_value_with_a_fraction_of_a_second_is_rejected`,
 `test_an_event_keeps_its_rdates_in_order`,
 `test_expand_lists_rows_in_the_order_of_their_instants_across_a_dst_fold`,
 `test_expand_keeps_an_override_that_is_not_cancelled_in_a_cancelled_series`.
+
+## D-41. Types and boundaries from the code review
+
+- **Day frequencies.** The day-level plan works with `DayFrequency`, a
+  `Literal` of YEARLY, MONTHLY, WEEKLY and DAILY. Every `match` over it names
+  DAILY instead of a default branch, so mypy reports a function that forgets a
+  frequency, and `day_frequency` refuses a sub-daily one.
+- **Helpers of `RecurrenceSet`.** `recurkit.expand` exports only the
+  operations a user calls. The helpers that `RecurrenceSet` needs
+  (`candidates`, `first_span`, `last_in_windows`, ...) live in
+  `recurkit.expand.internal`, and a fifth import-linter contract keeps `ical`,
+  `series` and the CLI out of it. `FakeProvider` is a test aid and is exported
+  only from `recurkit.timezones`.
+- **Values that keep their invariants.** A `RecurrenceSet` cannot be changed
+  after it is built (its RDATEs stay sorted), `Series.master` is read-only, a
+  `PosixZone` with daylight time needs both switch rules, `ResolvedTime`
+  names the asked wall time `requested` (and the resolved one `wall`), week
+  numbers come as `WeekOfYear(year, week, weeks_in_year)`, and both fake and
+  VTIMEZONE providers list changes as `Transition(at, offset)`.
+- **Errors carry their facts.** A value out of range raises
+  `RuleValidationError` with `part` and `value` (RRULE-05, RRULE-06,
+  RRULE-27), and the message is built from them. `parse_date_or_datetime`
+  raises `RuleSyntaxError`, so its callers catch a library error, not every
+  `ValueError`, and the CLI reports a bad `--dtstart` in the same form as a bad
+  UNTIL, with the note `in --dtstart`.
+- **What a provider accepts.** `utc_offset` answers for every UTC instant in
+  years 1 to 9999; `to_local` and `localize` raise `TimeZoneError` when the
+  local time would leave those years (D-18). The offset before the first data
+  of a zone is the provider's choice: zoneinfo's history, the current POSIX
+  rule, or the first TZOFFSETFROM of a VTIMEZONE. The VTIMEZONE provider now
+  clamps its lookup two days inside the calendar at both ends; it failed near
+  year 1 west of UTC. `test_provider_contract.py` checks the four providers.
+- **Names.** One day of offset probing is `OFFSET_PROBE` in both
+  `timezones/provider.py` and `ZoneFrame`; the largest shift of a THISANDFUTURE
+  override is `Series._max_wall_shift`. `tools/check_doc_names.py` and
+  `test_every_code_name_and_path_in_the_documents_exists` fail when a document
+  names code that no longer exists.

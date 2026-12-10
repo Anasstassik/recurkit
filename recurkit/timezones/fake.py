@@ -2,20 +2,14 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import Protocol
 
 from recurkit import calendar_math as cm
 from recurkit.calendar_math import Weekday
 from recurkit.timezones.posix import PosixZone, parse_posix_tz
-from recurkit.timezones.provider import TimeZoneProvider
-
-
-@dataclass(frozen=True)
-class Transition:
-    at: datetime
-    offset: timedelta
+from recurkit.timezones.provider import TimeZoneProvider, Transition
 
 
 @dataclass(frozen=True)
@@ -37,15 +31,12 @@ class FakeZone:
     name: str
     initial_offset: timedelta
     transitions: tuple[Transition, ...] = ()
-    _starts: tuple[datetime, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        ordered = tuple(sorted(self.transitions, key=lambda t: t.at))
-        object.__setattr__(self, "transitions", ordered)
-        object.__setattr__(self, "_starts", tuple(t.at for t in ordered))
+        object.__setattr__(self, "transitions", tuple(sorted(self.transitions)))
 
     def offset_at(self, instant: datetime) -> timedelta:
-        index = bisect_right(self._starts, instant)
+        index = bisect_right(self.transitions, instant, key=lambda t: t.at)
         return self.initial_offset if index == 0 else self.transitions[index - 1].offset
 
     @classmethod

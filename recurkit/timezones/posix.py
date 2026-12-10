@@ -81,6 +81,10 @@ class PosixZone:
     end: PosixDate | None = None
     end_time: timedelta = _DEFAULT_SWITCH_TIME
 
+    def __post_init__(self) -> None:
+        if self.daylight is not None and (self.start is None or self.end is None):
+            raise TimeZoneError("daylight time needs start and end rules", tzid=self.name)
+
     def switches(self, year: int) -> tuple[datetime, datetime] | None:
         if self.daylight is None or self.start is None or self.end is None:
             return None
@@ -113,15 +117,13 @@ def parse_posix_tz(name: str, text: str) -> PosixZone:
         if match["dst_off"]
         else standard + timedelta(hours=1)
     )
-    if match["start"] is None or match["end"] is None:
-        raise TimeZoneError("daylight time needs start and end rules", tzid=name)
     return PosixZone(
         name,
         standard,
         daylight,
-        PosixDate(match["start"]),
+        PosixDate(match["start"]) if match["start"] else None,
         parse_posix_time(match["start_time"]) if match["start_time"] else _DEFAULT_SWITCH_TIME,
-        PosixDate(match["end"]),
+        PosixDate(match["end"]) if match["end"] else None,
         parse_posix_time(match["end_time"]) if match["end_time"] else _DEFAULT_SWITCH_TIME,
     )
 

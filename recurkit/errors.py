@@ -22,11 +22,20 @@ class RuleSyntaxError(RecurKitError, ValueError):
 
 
 class RuleValidationError(RecurKitError, ValueError):
-    def __init__(self, requirement_id: str, message: str):
+    def __init__(
+        self,
+        requirement_id: str,
+        message: str,
+        *,
+        part: str | None = None,
+        value: object = None,
+    ):
         if not _REQUIREMENT_ID.match(requirement_id):
             raise ValueError(f"malformed requirement id: {requirement_id!r}")
         self.requirement_id = requirement_id
         self.message = message
+        self.part = part
+        self.value = value
         super().__init__(f"[{requirement_id}] {message}")
 
 

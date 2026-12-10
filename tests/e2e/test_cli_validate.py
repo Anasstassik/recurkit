@@ -47,6 +47,12 @@ def test_validate_reports_syntax_errors_and_bad_dtstart() -> None:
     assert err.startswith("recurkit: syntax error:")
     code, _, err = _run("validate", "FREQ=DAILY", "--dtstart", "tomorrow")
     assert code == 1
+    assert err == (
+        "recurkit: syntax error: not a DATE or DATE-TIME value: 'TOMORROW'\n  in --dtstart\n"
+    )
+    code, _, err = _run("validate", "FREQ=DAILY", "--dtstart", "20260101T090000-0500")
+    assert err.startswith("recurkit: invalid: [DT-03]")
+    code, _, err = _run("validate", "FREQ=DAILY", "--dtstart", "2026-02-30")
     assert err.startswith("recurkit: error: --dtstart:")
 
 

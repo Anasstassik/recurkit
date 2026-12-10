@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import IntEnum
+from typing import NamedTuple
 
 from recurkit.errors import RuleValidationError
 
@@ -294,6 +295,12 @@ def first_week_start(year: int, wkst: Weekday = Weekday.MO) -> date:
     return date_from_ordinal(_week_start_ordinal(year, wkst))
 
 
+class WeekOfYear(NamedTuple):
+    year: int
+    week: int
+    weeks_in_year: int
+
+
 @dataclass(frozen=True)
 class WeekNumbering:
     year: int
@@ -312,7 +319,7 @@ class WeekNumbering:
     def weeks(self) -> int:
         return (self.next_start - self.start) // DAYS_IN_WEEK
 
-    def of(self, value: date) -> tuple[int, int, int]:
+    def of(self, value: date) -> WeekOfYear:
         ordinal = date_to_ordinal(value)
         if ordinal < self.start:
             year, first, last = self.year - 1, self.previous_start, self.start
@@ -321,7 +328,7 @@ class WeekNumbering:
         else:
             year, first, last = self.year, self.start, self.next_start
         week = (ordinal - first) // DAYS_IN_WEEK + 1
-        return year, week, (last - first) // DAYS_IN_WEEK
+        return WeekOfYear(year, week, (last - first) // DAYS_IN_WEEK)
 
 
 def _week_start_ordinal(year: int, wkst: Weekday) -> int:
@@ -330,7 +337,7 @@ def _week_start_ordinal(year: int, wkst: Weekday) -> int:
     return jan1 - offset if DAYS_IN_WEEK - offset >= 4 else jan1 + DAYS_IN_WEEK - offset
 
 
-def week_number(value: date, wkst: Weekday = Weekday.MO) -> tuple[int, int, int]:
+def week_number(value: date, wkst: Weekday = Weekday.MO) -> WeekOfYear:
     return WeekNumbering.for_year(value.year, wkst).of(value)
 
 

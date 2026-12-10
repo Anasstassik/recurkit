@@ -4,12 +4,18 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from enum import Enum
+from typing import NamedTuple
 
 from recurkit.errors import TimeZoneError
 
-_PROBE = timedelta(days=1)
+OFFSET_PROBE = timedelta(days=1)
 _EARLIEST = datetime.min.replace(tzinfo=UTC)
 _LATEST = datetime.max.replace(tzinfo=UTC)
+
+
+class Transition(NamedTuple):
+    at: datetime
+    offset: timedelta
 
 
 class LocalTimeKind(Enum):
@@ -21,7 +27,7 @@ class LocalTimeKind(Enum):
 @dataclass(frozen=True)
 class ResolvedTime:
     tzid: str
-    local: datetime
+    requested: datetime
     instant: datetime
     offset: timedelta
     kind: LocalTimeKind
@@ -32,7 +38,7 @@ class ResolvedTime:
 
     @property
     def shifted(self) -> bool:
-        return self.wall != self.local
+        return self.wall != self.requested
 
     def aware(self) -> datetime:
         return self.wall.replace(tzinfo=timezone(self.offset, self.tzid))
@@ -57,12 +63,10 @@ def as_utc(instant: datetime) -> datetime:
 
 class TimeZoneProvider(ABC):
     @abstractmethod
-    def has_zone(self, tzid: str) -> bool:
-        ...
+    def has_zone(self, tzid: str) -> bool: ...
 
     @abstractmethod
-    def _offset(self, tzid: str, instant: datetime) -> timedelta:
-        ...
+    def _offset(self, tzid: str, instant: datetime) -> timedelta: ...
 
     def check_zone(self, tzid: str) -> None:
         if not self.has_zone(tzid):
@@ -94,8 +98,8 @@ class TimeZoneProvider(ABC):
         self.check_zone(tzid)
         as_if_utc = local.replace(tzinfo=UTC)
         candidates = {
-            self._safe_offset(tzid, probe(as_if_utc, -_PROBE)),
-            self._safe_offset(tzid, probe(as_if_utc, _PROBE)),
+            self._safe_offset(tzid, probe(as_if_utc, -OFFSET_PROBE)),
+            self._safe_offset(tzid, probe(as_if_utc, OFFSET_PROBE)),
         }
         valid = [
             o for o in candidates if self._safe_offset(tzid, self._instant(tzid, as_if_utc, o)) == o
@@ -118,7 +122,7 @@ class TimeZoneProvider(ABC):
             kind = LocalTimeKind.FOLD if len(offsets) > 1 else LocalTimeKind.NORMAL
             instant = as_if_utc - offsets[0]
             return ResolvedTime(tzid, local, instant, offsets[0], kind)
-        before = self._safe_offset(tzid, probe(as_if_utc, -_PROBE))
+        before = self._safe_offset(tzid, probe(as_if_utc, -OFFSET_PROBE))
         instant = self._instant(tzid, as_if_utc, before)
         offset = self._safe_offset(tzid, instant)
         return ResolvedTime(tzid, local, instant, offset, LocalTimeKind.GAP)

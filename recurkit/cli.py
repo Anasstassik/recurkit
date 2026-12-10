@@ -37,14 +37,24 @@ def _dtstart(value: str | None, text: str, zoned: bool) -> date | datetime:
     try:
         if "-" not in value:
             return parse_date_or_datetime(value)
-        if "T" not in value.upper():
+        return _iso_dtstart(value)
+    except RecurKitError as exc:
+        exc.add_note("in --dtstart")
+        raise
+
+
+def _iso_dtstart(value: str) -> date | datetime:
+    try:
+        moment = datetime.fromisoformat(value) if "T" in value.upper() else None
+        if moment is None:
             return date.fromisoformat(value)
-        moment = datetime.fromisoformat(value)
-        if moment.tzinfo is not None and moment.utcoffset():
-            raise ValueError("only floating or UTC (Z) times are allowed, use --tz for a zone")
-        return moment.astimezone(UTC) if moment.tzinfo is not None else moment
     except ValueError as exc:
         raise CliError(f"--dtstart: {exc}") from None
+    if moment.tzinfo is not None and moment.utcoffset():
+        raise RuleValidationError(
+            "DT-03", "DTSTART with a UTC offset is not allowed: use UTC (Z) or use --tz"
+        )
+    return moment.astimezone(UTC) if moment.tzinfo is not None else moment
 
 
 def _validate(args: argparse.Namespace, out: TextIO) -> int:

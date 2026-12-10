@@ -61,9 +61,6 @@ class SubDailyPlan:
     step: timedelta
     day_limits: tuple[DayFilter, ...]
     months: frozenset[int]
-    hours: frozenset[int]
-    minutes: frozenset[int]
-    seconds: frozenset[int]
     times: tuple[tuple[int, int], ...]
     by_set_pos: tuple[int, ...]
     cycle: TimeCycle | None
@@ -157,9 +154,6 @@ def sub_daily_plan(rule: Rule) -> SubDailyPlan:
         step=UNITS[rule.freq] * bounded_interval(rule),
         day_limits=_day_limits(rule),
         months=frozenset(rule.by_month),
-        hours=hours,
-        minutes=minutes,
-        seconds=seconds,
         times=times,
         by_set_pos=tuple(sorted(set(rule.by_set_pos))),
         cycle=cycle,

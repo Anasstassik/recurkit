@@ -98,6 +98,13 @@ forbidden_modules = [
 ]
 allow_indirect_imports = true
 
+[[tool.importlinter.contracts]]
+name = "Only recurrence_set uses the helpers in expand.internal"
+type = "forbidden"
+source_modules = ["recurkit.ical", "recurkit.series", "recurkit.cli"]
+forbidden_modules = ["recurkit.expand.internal"]
+allow_indirect_imports = true
+
 [tool.mypy]
 python_version = "3.12"
 strict = true

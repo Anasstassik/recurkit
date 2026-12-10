@@ -1,11 +1,10 @@
 from datetime import datetime
-from typing import Any
 
 from recurkit import Rule
 from recurkit.calendar_math import Weekday
 from recurkit.rule.model import Frequency, WeekdayNum
 
-PLAIN_PARTS: dict[str, Any] = {
+PLAIN_PARTS: dict[str, object] = {
     "by_month": [3],
     "by_week_no": [10],
     "by_year_day": [60, 61, 62, 63, 64, 65, 66],
@@ -20,7 +19,7 @@ PLAIN_PARTS: dict[str, Any] = {
 
 
 def test_constructor_turns_lists_into_tuples_and_plain_values_into_enums() -> None:
-    rule = Rule(Frequency.YEARLY, dtstart=datetime(2026, 1, 1, 9), **PLAIN_PARTS)
+    rule = Rule(Frequency.YEARLY, dtstart=datetime(2026, 1, 1, 9), **PLAIN_PARTS)  # type: ignore[arg-type]
     assert rule.by_month == (3,)
     assert rule.by_week_no == (10,)
     assert rule.by_year_day == (60, 61, 62, 63, 64, 65, 66)

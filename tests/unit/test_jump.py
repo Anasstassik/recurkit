@@ -4,8 +4,9 @@ import pytest
 
 from recurkit import Rule, Weekday
 from recurkit.calendar_math import next_allowed_month_start
-from recurkit.expand import after, between, candidates, occurrences, plan_for
+from recurkit.expand import after, between, occurrences, plan_for
 from recurkit.expand.defaults import NthWeekday
+from recurkit.expand.internal import candidates
 from recurkit.expand.jump import (
     can_jump,
     occurrences_from,

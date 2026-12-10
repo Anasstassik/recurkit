@@ -1,15 +1,29 @@
 from datetime import UTC, date, datetime
 from itertools import islice
+from typing import TypedDict, Unpack
 
 import pytest
 
 from recurkit import RecurrenceSet, Rule, TimeZoneError
-from recurkit.expand import Occurrence, after, before, between, is_occurrence, occurrences
+from recurkit.expand import (
+    Occurrence,
+    ValidityCheck,
+    after,
+    before,
+    between,
+    is_occurrence,
+    occurrences,
+)
 from tests.values import walls
 
 
-def _dates(text: str, dtstart: datetime | date, **kwargs: object) -> list[Occurrence]:
-    return list(occurrences(Rule.parse(text, dtstart=dtstart), **kwargs))  # type: ignore[arg-type]
+class _QueryArgs(TypedDict, total=False):
+    is_valid: ValidityCheck
+    until: Occurrence
+
+
+def _dates(text: str, dtstart: datetime | date, **kwargs: Unpack[_QueryArgs]) -> list[Occurrence]:
+    return list(occurrences(Rule.parse(text, dtstart=dtstart), **kwargs))
 
 
 def test_design_document_example_second_tuesdays() -> None:

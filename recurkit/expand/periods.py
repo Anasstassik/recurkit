@@ -7,7 +7,7 @@ from math import gcd
 
 from recurkit import calendar_math as cm
 from recurkit.calendar_math import Weekday
-from recurkit.expand.defaults import ExpansionPlan
+from recurkit.expand.defaults import DayFrequency, ExpansionPlan
 from recurkit.expand.work import report_expanded_period
 from recurkit.rule.model import Frequency
 
@@ -31,7 +31,7 @@ class Period:
             yield cm.date_from_ordinal(ordinal)
 
 
-def period_start(freq: Frequency, value: date, wkst: Weekday = Weekday.MO) -> date:
+def period_start(freq: DayFrequency, value: date, wkst: Weekday = Weekday.MO) -> date:
     match freq:
         case Frequency.YEARLY:
             return date(value.year, 1, 1)
@@ -39,11 +39,11 @@ def period_start(freq: Frequency, value: date, wkst: Weekday = Weekday.MO) -> da
             return date(value.year, value.month, 1)
         case Frequency.WEEKLY:
             return cm.week_start(value, wkst)
-        case _:
+        case Frequency.DAILY:
             return value
 
 
-def period_last_day(freq: Frequency, start: date) -> date:
+def period_last_day(freq: DayFrequency, start: date) -> date:
     match freq:
         case Frequency.YEARLY:
             return date(start.year, 12, 31)
@@ -51,11 +51,11 @@ def period_last_day(freq: Frequency, start: date) -> date:
             return date(start.year, start.month, cm.days_in_month(start.year, start.month))
         case Frequency.WEEKLY:
             return cm.add_days(start, cm.DAYS_IN_WEEK - 1)
-        case _:
+        case Frequency.DAILY:
             return start
 
 
-def shift_period_start(freq: Frequency, start: date, count: int) -> date | None:
+def shift_period_start(freq: DayFrequency, start: date, count: int) -> date | None:
     try:
         match freq:
             case Frequency.YEARLY:
@@ -67,13 +67,13 @@ def shift_period_start(freq: Frequency, start: date, count: int) -> date | None:
                 return date(year, month, 1)
             case Frequency.WEEKLY:
                 return cm.add_weeks(start, count)
-            case _:
+            case Frequency.DAILY:
                 return cm.add_days(start, count)
     except ValueError:
         return None
 
 
-def period_index(freq: Frequency, origin: date, value: date, wkst: Weekday = Weekday.MO) -> int:
+def period_index(freq: DayFrequency, origin: date, value: date, wkst: Weekday = Weekday.MO) -> int:
     match freq:
         case Frequency.YEARLY:
             return cm.years_between(origin, value)
@@ -81,7 +81,7 @@ def period_index(freq: Frequency, origin: date, value: date, wkst: Weekday = Wee
             return cm.months_between(origin, value)
         case Frequency.WEEKLY:
             return cm.weeks_between(origin, value, wkst)
-        case _:
+        case Frequency.DAILY:
             return cm.days_between(origin, value)
 
 
@@ -100,11 +100,7 @@ def period_at(plan: ExpansionPlan, step: int) -> Period | None:
     first = shift_period_start(plan.freq, origin, index)
     if first is None:
         return None
-    try:
-        last = period_last_day(plan.freq, first)
-    except ValueError:
-        last = date(cm.MAX_YEAR, 12, 31)
-    return Period(index, first, last)
+    return Period(index, first, period_last_day(plan.freq, first))
 
 
 _UNITS_IN_CYCLE = {

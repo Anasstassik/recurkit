@@ -153,14 +153,14 @@ def _place(value: Occurrence, dtstart: DateValue, provider: TimeZoneProvider) ->
     return provider.localize(dtstart.tzid, value)
 
 
+def _floating(item: DateValue) -> bool:
+    return isinstance(item.value, datetime) and item.value.tzinfo is None and item.tzid is None
+
+
 def _check_end(end: DateValue, dtstart: DateValue, line: ContentLine) -> None:
     if end.is_date != dtstart.is_date:
         raise RuleValidationError("EVT-04", "DTEND must have the same value type as DTSTART")
-    floating = [
-        isinstance(item.value, datetime) and item.value.tzinfo is None and item.tzid is None
-        for item in (end, dtstart)
-    ]
-    if floating[0] != floating[1]:
+    if _floating(end) != _floating(dtstart):
         raise RuleValidationError(
             "EVT-04", f"DTEND on line {line.line} must be floating exactly when DTSTART is"
         )

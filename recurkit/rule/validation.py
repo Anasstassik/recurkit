@@ -22,7 +22,10 @@ def _signed_range_errors(
     for value in values:
         if value == 0 or not -limit <= value <= limit:
             yield RuleValidationError(
-                requirement_id, f"{part} value {value} must be in 1..{limit} or -{limit}..-1"
+                requirement_id,
+                f"{part} value {value} must be in 1..{limit} or -{limit}..-1",
+                part=part,
+                value=value,
             )
 
 
@@ -51,15 +54,24 @@ def _check_dtstart(rule: RuleParts) -> Iterator[RuleValidationError]:
 
 def _check_interval(rule: RuleParts) -> Iterator[RuleValidationError]:
     if rule.interval < 1:
-        yield RuleValidationError("RRULE-05", f"INTERVAL must be positive, got {rule.interval}")
+        yield RuleValidationError(
+            "RRULE-05",
+            f"INTERVAL must be positive, got {rule.interval}",
+            part="INTERVAL",
+            value=rule.interval,
+        )
 
 
 def _check_ranges(rule: RuleParts) -> Iterator[RuleValidationError]:
     if rule.count is not None and rule.count < 1:
-        yield RuleValidationError("RRULE-06", f"COUNT must be positive, got {rule.count}")
+        yield RuleValidationError(
+            "RRULE-06", f"COUNT must be positive, got {rule.count}", part="COUNT", value=rule.count
+        )
     for month in rule.by_month:
         if not 1 <= month <= 12:
-            yield RuleValidationError("RRULE-06", f"BYMONTH value {month} must be in 1..12")
+            yield RuleValidationError(
+                "RRULE-06", f"BYMONTH value {month} must be in 1..12", part="BYMONTH", value=month
+            )
     yield from _signed_range_errors("RRULE-06", "BYMONTHDAY", rule.by_month_day, MAX_MONTH_DAY)
     yield from _signed_range_errors("RRULE-06", "BYYEARDAY", rule.by_year_day, MAX_YEAR_DAY)
     yield from _signed_range_errors("RRULE-06", "BYWEEKNO", rule.by_week_no, MAX_WEEK_ORDINAL)
@@ -73,7 +85,12 @@ def _check_time_parts(rule: RuleParts) -> Iterator[RuleValidationError]:
     for (part, limit), items in zip(TIME_PART_LIMITS, values, strict=True):
         for value in items:
             if not 0 <= value <= limit:
-                yield RuleValidationError("RRULE-27", f"{part} value {value} must be in 0..{limit}")
+                yield RuleValidationError(
+                    "RRULE-27",
+                    f"{part} value {value} must be in 0..{limit}",
+                    part=part,
+                    value=value,
+                )
     if rule.has_time_parts and _is_date(rule.dtstart):
         yield RuleValidationError(
             "RRULE-28", "BYHOUR, BYMINUTE and BYSECOND must not be used with a DATE DTSTART"

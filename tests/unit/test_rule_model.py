@@ -1,5 +1,6 @@
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from typing import TypedDict
 
 import pytest
 
@@ -69,6 +70,13 @@ def test_rrule_04_to_text_puts_freq_first() -> None:
 START = datetime(2026, 1, 1, 9)
 
 
+class _Parts(TypedDict, total=False):
+    count: int
+    interval: int
+    by_set_pos: tuple[int, ...]
+    until: datetime
+
+
 def test_rule_01_rule_needs_dtstart() -> None:
     with pytest.raises(RuleValidationError, match="RULE-01"):
         Rule(Frequency.YEARLY)
@@ -86,10 +94,10 @@ def test_rule_01_rule_needs_dtstart() -> None:
     ids=["count-0", "interval-0", "set-pos-0", "count-and-until"],
 )
 def test_rule_01_constructor_rejects_what_validate_rejects(
-    parts: dict[str, object], requirement_id: str
+    parts: _Parts, requirement_id: str
 ) -> None:
     with pytest.raises(RuleValidationError) as info:
-        Rule(Frequency.DAILY, dtstart=START, **parts)  # type: ignore[arg-type]
+        Rule(Frequency.DAILY, dtstart=START, **parts)
     assert info.value.requirement_id == requirement_id
 
 

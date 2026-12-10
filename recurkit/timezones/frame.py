@@ -3,11 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
 
-from recurkit.timezones.provider import TimeZoneProvider, out_of_range, probe
+from recurkit.timezones.provider import OFFSET_PROBE, TimeZoneProvider, out_of_range, probe
 
-_REACH = timedelta(days=1)
-_EDGE_LOW = datetime.min.replace(tzinfo=UTC) + _REACH
-_EDGE_HIGH = datetime.max.replace(tzinfo=UTC) - _REACH
+_EDGE_LOW = datetime.min.replace(tzinfo=UTC) + OFFSET_PROBE
+_EDGE_HIGH = datetime.max.replace(tzinfo=UTC) - OFFSET_PROBE
 
 
 @dataclass(frozen=True)
@@ -42,7 +41,7 @@ class ZoneFrame:
 
     def margin(self, bound: datetime, sign: int) -> timedelta:
         here = self.provider.utc_offset(self.tzid, bound)
-        there = self.provider.utc_offset(self.tzid, probe(bound, -sign * _REACH))
+        there = self.provider.utc_offset(self.tzid, probe(bound, -sign * OFFSET_PROBE))
         return max(timedelta(0), sign * (there - here))
 
     def _local(self, bound: date | None, sign: int) -> date | None:
@@ -52,5 +51,5 @@ class ZoneFrame:
             return datetime.min
         if bound >= _EDGE_HIGH:
             return datetime.max
-        local = self.to_local(bound).replace(tzinfo=UTC)
+        local = self.to_local(bound)
         return probe(local, sign * self.margin(bound, sign)).replace(tzinfo=None)

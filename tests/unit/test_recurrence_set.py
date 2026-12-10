@@ -37,7 +37,9 @@ def test_rset_03_duplicates_from_rule_and_rdate_appear_once() -> None:
     values = list(rset)
     assert values.count(datetime(2026, 11, 23, 10)) == 1
     assert len(values) == 4
-    assert list(merge_unique([1, 3, 5], [1, 2, 3], [])) == [1, 2, 3, 5]  # type: ignore[list-item]
+    days = [date(2026, 1, d) for d in range(1, 6)]
+    merged = merge_unique([days[0], days[2], days[4]], [days[0], days[1], days[2]], [])
+    assert list(merged) == [days[0], days[1], days[2], days[4]]
 
 
 def test_unsynchronized_dtstart_is_not_force_added() -> None:

@@ -55,22 +55,22 @@ def parse_date_or_datetime(value: str) -> date | datetime:
     if match:
         year, month, day = (int(g) for g in match.groups())
         if not is_valid_date(year, month, day):
-            raise ValueError(f"invalid date {value}")
+            raise RuleSyntaxError(f"invalid date {value}", text=value)
         return date(year, month, day)
     match = _DATE_TIME.fullmatch(value)
     if not match:
-        raise ValueError(f"not a DATE or DATE-TIME value: {value!r}")
+        raise RuleSyntaxError(f"not a DATE or DATE-TIME value: {value!r}", text=value)
     year, month, day, hour, minute, second = (int(g) for g in match.groups()[:6])
     if not is_valid_date(year, month, day):
-        raise ValueError(f"invalid date {value}")
+        raise RuleSyntaxError(f"invalid date {value}", text=value)
     if hour > 23:
-        raise ValueError(f"invalid time {value}: hour {hour} is over 23")
+        raise RuleSyntaxError(f"invalid time {value}: hour {hour} is over 23", text=value)
     if minute > 59:
-        raise ValueError(f"invalid time {value}: minute {minute} is over 59")
+        raise RuleSyntaxError(f"invalid time {value}: minute {minute} is over 59", text=value)
     if second == 60:
-        raise ValueError(f"invalid time {value} (leap seconds are not supported)")
+        raise RuleSyntaxError(f"invalid time {value} (leap seconds are not supported)", text=value)
     if second > 59:
-        raise ValueError(f"invalid time {value}: second {second} is over 59")
+        raise RuleSyntaxError(f"invalid time {value}: second {second} is over 59", text=value)
     tzinfo = UTC if match.group(7) else None
     return datetime(year, month, day, hour, minute, second, tzinfo=tzinfo)
 
@@ -177,10 +177,8 @@ class _RuleBuilder:
     def _until(self, part: _Part) -> date | datetime:
         try:
             return parse_date_or_datetime(part.value)
-        except ValueError as exc:
-            if isinstance(exc, RuleValidationError):
-                raise
-            raise self.error(f"UNTIL: {exc}", part.value_position) from None
+        except RuleSyntaxError as exc:
+            raise self.error(f"UNTIL: {exc.message}", part.value_position) from None
 
     def _by_day(self, part: _Part) -> tuple[WeekdayNum, ...]:
         result = []
