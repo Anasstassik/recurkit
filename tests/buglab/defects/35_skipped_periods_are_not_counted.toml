@@ -1,0 +1,13 @@
+title = "Periods skipped on the way to an allowed month are not reported to the work counter"
+source = "Final feedback, section 9 (hidden work)"
+file = "recurkit/expand/periods.py"
+tests = ["tests/perf/test_laziness.py::test_periods_skipped_on_the_way_to_an_allowed_month_count_as_work"]
+
+[[edits]]
+find = '''
+            return step
+        report_expanded_period()
+'''
+replace = '''
+            return step
+'''

@@ -1,0 +1,10 @@
+title = "The Gregorian cycle of a rule is counted in periods without the INTERVAL"
+source = "D-15 cycle (data-dependent)"
+file = "recurkit/expand/periods.py"
+tests = ["tests/perf/test_laziness.py::test_the_cycle_counts_steps_of_the_interval"]
+
+[[edits]]
+find = '''
+    return units // gcd(units, plan.interval)'''
+replace = '''
+    return units'''

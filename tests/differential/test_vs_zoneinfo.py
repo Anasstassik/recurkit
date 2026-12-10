@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -14,6 +15,7 @@ ZONES = [
     "Asia/Kolkata",
     "Australia/Lord_Howe",
 ]
+UNUSUAL_ZONES = [*ZONES, "Pacific/Apia", "Antarctica/Troll", "Pacific/Chatham"]
 moments = st.datetimes(datetime(2000, 1, 1), datetime(2040, 12, 31))
 
 
@@ -39,7 +41,7 @@ def test_fake_eastern_europe_offsets_equal_kyiv(moment: datetime) -> None:
 
 
 @settings(max_examples=300)
-@given(local=moments, tzid=st.sampled_from(ZONES))
+@given(local=moments, tzid=st.sampled_from(UNUSUAL_ZONES))
 def test_resolution_matches_zoneinfo_fold_zero(local: datetime, tzid: str) -> None:
     resolved = ZoneInfoProvider().resolve(tzid, local)
     expected = local.replace(tzinfo=ZoneInfo(tzid), fold=0).astimezone(UTC)
@@ -64,3 +66,39 @@ def test_p9_vtimezone_gaps_and_folds_equal_zoneinfo(local: datetime, tzid: str) 
     zoneinfo = ZoneInfoProvider()
     assert VTIMEZONES.classify(tzid, local) is zoneinfo.classify(tzid, local)
     assert VTIMEZONES.resolve(tzid, local) == zoneinfo.resolve(tzid, local)
+
+
+def _transitions(tzid: str) -> list[datetime]:
+    zone, found = ZoneInfo(tzid), []
+    day = datetime(2008, 1, 1, tzinfo=UTC)
+    while day.year < 2038:
+        following = day + timedelta(days=1)
+        if day.astimezone(zone).utcoffset() != following.astimezone(zone).utcoffset():
+            low, high = day, following
+            while high - low > timedelta(seconds=1):
+                middle = low + (high - low) / 2
+                if middle.astimezone(zone).utcoffset() == low.astimezone(zone).utcoffset():
+                    low = middle
+                else:
+                    high = middle
+            found.append(high)
+        day = following
+    return found
+
+
+AROUND = [timedelta(seconds=s) for s in (-1, 0, 1)] + [timedelta(hours=h) for h in (-3, -1, 1, 3)]
+
+
+@pytest.mark.parametrize("tzid", ZONES)
+def test_pp9_vtimezone_offsets_at_every_transition_equal_zoneinfo(tzid: str) -> None:
+    zoneinfo = ZoneInfoProvider()
+    transitions = _transitions(tzid)
+    assert len(transitions) >= (0 if tzid == "Asia/Kolkata" else 58)
+    for transition in transitions:
+        for delta in AROUND:
+            instant = transition + delta
+            assert VTIMEZONES.utc_offset(tzid, instant) == zoneinfo.utc_offset(tzid, instant)
+            local = zoneinfo.to_local(tzid, instant)
+            for wall in (local, local - timedelta(minutes=30), local + timedelta(minutes=30)):
+                assert VTIMEZONES.classify(tzid, wall) is zoneinfo.classify(tzid, wall)
+                assert VTIMEZONES.resolve(tzid, wall) == zoneinfo.resolve(tzid, wall)

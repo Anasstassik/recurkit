@@ -26,6 +26,33 @@ def test_tz_03_rule_instance_in_gap_is_dropped_and_not_counted() -> None:
     assert values[1].utcoffset() == timedelta(hours=3)
 
 
+def test_tz_03_a_daily_series_skips_the_day_samoa_left_out() -> None:
+    rule = Rule.parse("FREQ=DAILY;COUNT=4", dtstart=datetime(2011, 12, 28, 10), tzid="Pacific/Apia")
+    values = moments(RecurrenceSet(rule))
+    assert walls(values) == [
+        datetime(2011, 12, 28, 10),
+        datetime(2011, 12, 29, 10),
+        datetime(2011, 12, 31, 10),
+        datetime(2012, 1, 1, 10),
+    ]
+    assert [value.utcoffset() for value in values] == [timedelta(hours=-10)] * 2 + [
+        timedelta(hours=14)
+    ] * 2
+
+
+def test_tz_03_a_two_hour_change_drops_the_wall_time_it_skips() -> None:
+    rule = Rule.parse(
+        "FREQ=DAILY;COUNT=3", dtstart=datetime(2026, 3, 28, 1, 30), tzid="Antarctica/Troll"
+    )
+    values = moments(RecurrenceSet(rule))
+    assert walls(values) == [
+        datetime(2026, 3, 28, 1, 30),
+        datetime(2026, 3, 30, 1, 30),
+        datetime(2026, 3, 31, 1, 30),
+    ]
+    assert values[1].utcoffset() == timedelta(hours=2)
+
+
 def test_tz_02_explicit_dtstart_and_rdate_in_gap_are_shifted() -> None:
     values = list(
         _rset(
@@ -91,9 +118,7 @@ def test_utc_until_and_unknown_zone() -> None:
     ],
     ids=["last-days", "first-days"],
 )
-def test_h4_zoned_series_at_the_ends_of_the_calendar(
-    dtstart: datetime, expected: list[str]
-) -> None:
+def test_zoned_series_at_the_ends_of_the_calendar(dtstart: datetime, expected: list[str]) -> None:
     rule = Rule.parse("FREQ=DAILY;COUNT=2", dtstart=dtstart, tzid=EE)
     assert [value.isoformat() for value in RecurrenceSet(rule, provider=FAKE)] == expected
 

@@ -90,7 +90,7 @@ def test_before_with_growing_windows_equals_a_walk() -> None:
     assert counted.before(datetime(2026, 1, 3, 9), inclusive=True) == datetime(2026, 1, 3, 9)
 
 
-def test_sabotage_13_before_sees_rdates_and_skips_exdates() -> None:
+def test_before_sees_rdates_and_skips_exdates() -> None:
     rset = RecurrenceSet(
         Rule.parse("FREQ=DAILY;COUNT=5", dtstart=datetime(2026, 1, 1, 9)),
         rdates=[datetime(2026, 1, 3, 12)],
@@ -105,7 +105,7 @@ def test_sabotage_13_before_sees_rdates_and_skips_exdates() -> None:
     assert infinite.before(datetime(2026, 1, 5)) == datetime(2026, 1, 3, 12)
 
 
-def test_sabotage_19_window_query_stops_at_until() -> None:
+def test_window_query_stops_at_until() -> None:
     rule = Rule.parse("FREQ=DAILY;UNTIL=20260103T090000", dtstart=datetime(2026, 1, 1, 9))
     window = list(RecurrenceSet(rule).between(datetime(2026, 1, 2), datetime(2026, 1, 10)))
     assert window == [datetime(2026, 1, 2, 9), datetime(2026, 1, 3, 9)]

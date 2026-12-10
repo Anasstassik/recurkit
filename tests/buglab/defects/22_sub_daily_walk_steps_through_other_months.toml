@@ -1,0 +1,11 @@
+title = "The sub-daily walk visits every day of a month outside BYMONTH"
+source = "Final sabotage 22 (performance)"
+file = "recurkit/expand/subdaily.py"
+tests = ["tests/perf/test_laziness.py::test_a_sub_daily_rule_limited_to_one_month_jumps_to_that_month"]
+
+[[edits]]
+find = '''
+    if plan.months and day.month not in plan.months:
+        return next_allowed_month_start(day, plan.months)
+'''
+replace = ""

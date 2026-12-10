@@ -172,10 +172,10 @@ python tools/buglab.py
 
 | Саботаж | Тоді | Тепер |
 | :--- | :--- | :--- |
-| 10: тиждень на швидкому шляху належить лише місяцю свого першого дня | 83 зі 100 seed | `test_jump.py::test_sabotage_10_fast_path_week_belongs_to_every_month_it_touches` |
+| 10: тиждень на швидкому шляху належить лише місяцю свого першого дня | 83 зі 100 seed | `test_jump.py::test_fast_path_week_belongs_to_every_month_it_touches` |
 | 13: `before` без RDATE і EXDATE | не зловлено | `test_rset_queries.py::test_before_with_growing_windows_equals_a_walk`; PP1 |
 | 19: кінець вікна замінює UNTIL | не зловлено | `test_query_until.py::test_until_argument_limits_every_expand_query`; PP1 |
-| 20: від'ємний BYYEARDAY рахує 365 днів | лише dateutil-диференційний | `test_weekno_yearday.py::test_sabotage_20_negative_by_year_day_counts_from_the_end_of_a_leap_year` |
+| 20: від'ємний BYYEARDAY рахує 365 днів | лише dateutil-диференційний | `test_weekno_yearday.py::test_negative_by_year_day_counts_from_the_end_of_a_leap_year` |
 
 ## 8. Відповідь на фідбек
 

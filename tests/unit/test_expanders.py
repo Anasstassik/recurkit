@@ -1,7 +1,7 @@
 from datetime import date, datetime
 
 from recurkit import Rule
-from recurkit.expand import plan_for
+from recurkit.expand import occurrences, plan_for
 from recurkit.expand.expanders import expand_monthly, expand_period, expand_yearly
 from recurkit.expand.filters import limits_for
 from recurkit.expand.periods import Period, period_at
@@ -115,3 +115,15 @@ def test_rrule_19_daily_by_day_is_a_limit() -> None:
     assert days == [date(2026, 11, 16), date(2026, 11, 18), date(2026, 11, 20)]
     leap = _weeks("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=-1", datetime(2024, 2, 27), 3)
     assert leap == [date(2024, 2, 29)]
+
+
+def test_a_month_day_named_twice_gives_one_value() -> None:
+    dtstart = datetime(2026, 1, 1, 9)
+    rule = Rule.parse("FREQ=MONTHLY;BYMONTHDAY=1,-31;COUNT=3", dtstart=dtstart)
+    assert list(occurrences(rule)) == [
+        datetime(2026, 1, 1, 9),
+        datetime(2026, 2, 1, 9),
+        datetime(2026, 3, 1, 9),
+    ]
+    second = Rule.parse("FREQ=MONTHLY;BYMONTHDAY=1,-31;BYSETPOS=2", dtstart=dtstart)
+    assert next(occurrences(second), None) is None

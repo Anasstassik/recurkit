@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from dateutil.rrule import rrule, rrulestr
-from hypothesis import assume, given, settings
+from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
 from recurkit import Frequency, RecurrenceSet, Rule
@@ -33,7 +33,6 @@ def _assert_same(text: str, dtstart: datetime) -> None:
         ours.append(value)
         if len(ours) == LIMIT:
             break
-    assume(ours)
     reference = list(_dateutil(text, dtstart).replace(until=cutoff))[:LIMIT]
     assert ours == reference, text
 
@@ -157,20 +156,32 @@ TRANSITION_DAYS = st.sampled_from(
     day=TRANSITION_DAYS,
     minutes=st.integers(0, 6 * 60),
 )
+@example(
+    text="FREQ=MINUTELY;INTERVAL=15", tzid="Europe/Berlin", day=datetime(2026, 3, 29), minutes=150
+)
+@example(
+    text="FREQ=HOURLY;BYHOUR=0", tzid="America/New_York", day=datetime(2026, 3, 8), minutes=120
+)
+@example(
+    text="FREQ=HOURLY;BYMINUTE=0", tzid="America/New_York", day=datetime(2026, 3, 8), minutes=121
+)
 def test_tz_03_zoned_sub_daily_rules_match_dateutil(
     text: str, tzid: str, day: datetime, minutes: int
 ) -> None:
     zone = ZoneInfo(tzid)
     dtstart = day + timedelta(minutes=minutes)
-    assume(_exists(dtstart, zone))
     cutoff = dtstart + timedelta(hours=6)
     rset = RecurrenceSet(Rule.parse(text, dtstart=dtstart, tzid=tzid))
     ours = moments(rset.between(dtstart, cutoff))
-    assume(ours)
-    reference = _dateutil(text, dtstart.replace(tzinfo=zone)).replace(
-        until=cutoff.replace(tzinfo=zone)
+    reference = list(
+        _dateutil(text, dtstart.replace(tzinfo=zone)).replace(until=cutoff.replace(tzinfo=zone))
     )
     expected = [v for v in reference if _exists(v.replace(tzinfo=None), zone)]
+    if not _exists(dtstart, zone):
+        shifted = dtstart.replace(tzinfo=zone).astimezone(UTC).astimezone(zone)
+        wall = shifted.replace(tzinfo=None)
+        first = [shifted] if any(v.replace(tzinfo=None) == dtstart for v in reference) else []
+        expected = [*first, *(v for v in expected if v.replace(tzinfo=None) > wall)]
     assert [v.replace(tzinfo=None) for v in ours] == [v.replace(tzinfo=None) for v in expected]
     assert [v.utcoffset() for v in ours] == [v.utcoffset() for v in expected]
 

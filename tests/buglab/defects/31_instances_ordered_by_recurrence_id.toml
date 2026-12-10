@@ -1,0 +1,10 @@
+title = "Instances are ordered by RECURRENCE-ID instead of their start"
+source = "Final sabotage 45 (wrong variant)"
+file = "recurkit/series/instance.py"
+tests = ["tests/unit/test_series.py::test_ser_03_moved_instance_counts_in_the_window_of_its_new_start", "tests/unit/test_series_future.py::test_instances_come_in_start_order_when_a_range_moves_one_past_another"]
+
+[[edits]]
+find = '''
+        return sort_key(self.start), sort_key(self.recurrence_id)'''
+replace = '''
+        return sort_key(self.recurrence_id), sort_key(self.start)'''

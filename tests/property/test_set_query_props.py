@@ -18,6 +18,7 @@ UNUSUAL_ZONES = (
     "Pacific/Chatham",
     "Asia/Kathmandu",
     "America/St_Johns",
+    "Pacific/Apia",
     "Antarctica/Troll",
     "Europe/Dublin",
 )
@@ -56,7 +57,16 @@ def bounded_sets(draw: st.DrawFn) -> RecurrenceSet:
     generated = moments(islice(window, 20))
     if generated:
         exdates += draw(st.lists(st.sampled_from(generated), max_size=3))
+        rdates += draw(st.lists(st.sampled_from(generated), max_size=3))
     return RecurrenceSet(rule, rdates=rdates, exdates=exdates, provider=FAKE)
+
+
+def _walk(rset: RecurrenceSet, high: Occurrence) -> list[Occurrence]:
+    rule_only = RecurrenceSet(rset.rule, provider=rset.provider)
+    rule_values = islice(takewhile(lambda v: v <= high, rule_only), LIMIT + len(rset.exdates))
+    explicit = (v for v in rset.rdates if v <= high)
+    every = {*rule_values, *explicit} - rset.exdates
+    return sorted(every)[:LIMIT]
 
 
 @settings(max_examples=200, deadline=None)
@@ -65,7 +75,7 @@ def test_pp1_window_queries_equal_a_walk(rset: RecurrenceSet, days: int, length:
     start = _key(rset.rule.require_dtstart())
     low = _key(rset.coerce(start + timedelta(days=days, minutes=days * 7)))
     high = _key(rset.coerce(low + timedelta(days=length)))
-    walk = list(islice(takewhile(lambda v: _key(v) <= high, rset._values(None, high)), LIMIT))
+    walk = _walk(rset, high)
     if len(walk) == LIMIT:
         return
     assert list(rset.between(low, high)) == [v for v in walk if low <= _key(v) <= high]
@@ -122,7 +132,7 @@ def test_pp1_all_day_queries_equal_a_walk(
     rset = RecurrenceSet(rule, rdates=extra[::2], exdates=extra[1::2])
     low = start + timedelta(days=days)
     high = low + timedelta(days=length)
-    walk = list(islice(takewhile(lambda v: v <= high, rset._values(None, high)), LIMIT))
+    walk = _walk(rset, high)
     if len(walk) == LIMIT:
         return
     assert list(rset.between(low, high)) == [v for v in walk if low <= v <= high]

@@ -1,0 +1,10 @@
+title = "Rule names and values are upper-cased before the ASCII check"
+source = "Final feedback, Bug 2 neighbour (classic)"
+file = "recurkit/calendar_math.py"
+tests = ["tests/unit/test_rule_parser.py::test_characters_outside_the_ascii_grammar_are_rejected"]
+
+[[edits]]
+find = '''
+    return text.upper() if text.isascii() else text'''
+replace = '''
+    return text.upper()'''

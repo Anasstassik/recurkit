@@ -109,7 +109,7 @@ def test_rrule_01_freq_is_required() -> None:
         "newline-at-the-end-of-a-value",
     ],
 )
-def test_h2_values_outside_the_ascii_grammar_are_rejected(text: str) -> None:
+def test_digits_from_other_scripts_and_line_breaks_are_rejected(text: str) -> None:
     with pytest.raises(RuleSyntaxError):
         parse_rrule(text)
 

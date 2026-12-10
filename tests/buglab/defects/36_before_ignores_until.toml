@@ -1,0 +1,10 @@
+title = "before() widens its windows from the bound even after UNTIL"
+source = "Final feedback, Bug 6 neighbour (performance)"
+file = "recurkit/expand/query.py"
+tests = ["tests/perf/test_laziness.py::test_before_far_after_until_expands_only_periods_near_until"]
+
+[[edits]]
+find = '''
+    top = bound if latest is None else min(bound, latest)'''
+replace = '''
+    top = bound'''

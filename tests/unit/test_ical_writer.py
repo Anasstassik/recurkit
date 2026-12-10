@@ -165,7 +165,7 @@ def test_format_calendar_writes_header_and_folds_long_lines() -> None:
     assert parse_ics(text).events[0].summary == event.summary
 
 
-def test_h1_utc_series_with_an_rdate_in_another_zone_round_trips() -> None:
+def test_utc_series_with_an_rdate_in_another_zone_round_trips() -> None:
     text = (
         "DTSTART:20260105T090000Z\r\n"
         "RRULE:FREQ=WEEKLY;COUNT=2\r\n"

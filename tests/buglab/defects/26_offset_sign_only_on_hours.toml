@@ -1,0 +1,10 @@
+title = "The sign of a UTC-OFFSET applies only to its hours"
+source = "Final sabotage 38 (consistent defect)"
+file = "recurkit/ical/vtimezone.py"
+tests = ["tests/unit/test_ical_vtimezone.py::test_tzc_04_utc_offsets_are_read"]
+
+[[edits]]
+find = '''
+    return -size if sign == "-" else size'''
+replace = '''
+    return size - 2 * timedelta(hours=int(hours)) if sign == "-" else size'''

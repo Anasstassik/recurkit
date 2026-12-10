@@ -106,7 +106,7 @@ def test_rule_errors_name_the_rrule_line() -> None:
     assert "in RRULE on line 3" in info.value.__notes__
 
 
-def test_h5_floating_dtstart_with_a_zoned_rdate_is_an_ical_error() -> None:
+def test_floating_dtstart_with_a_zoned_rdate_is_an_ical_error() -> None:
     with pytest.raises(ICalParseError) as info:
         parse_recurrence(
             "DTSTART:20260105T090000\n"

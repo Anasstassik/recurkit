@@ -86,7 +86,7 @@ H3_RULE = Rule.parse(
 )
 
 
-def test_h3_expand_rejects_a_zoned_rule_before_iterating() -> None:
+def test_expand_rejects_a_zoned_rule_before_iterating() -> None:
     start, end = datetime(2026, 1, 1), datetime(2026, 1, 10)
     with pytest.raises(TimeZoneError, match="RecurrenceSet") as error:
         occurrences(H3_RULE)
