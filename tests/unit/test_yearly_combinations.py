@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from itertools import islice
 
 import pytest
 
@@ -61,3 +62,13 @@ def test_yearly_number_parts_combine_as_limits(text: str, expected: list[str]) -
     rule = Rule.parse(text, dtstart=datetime(2026, 1, 1, 9))
     days = [value.date() for value in occurrences(rule) if isinstance(value, datetime)]
     assert days == [date.fromisoformat(day) for day in expected]
+
+
+def test_rrule_20_numbered_weekday_with_by_month_and_by_month_day_only_filters_the_days() -> None:
+    rule = Rule.parse("FREQ=YEARLY;BYMONTH=1,2,4;BYMONTHDAY=1;BYDAY=1MO", datetime(2020, 1, 1, 9))
+    assert list(islice(occurrences(rule), 4)) == [
+        datetime(2021, 2, 1, 9),
+        datetime(2024, 1, 1, 9),
+        datetime(2024, 4, 1, 9),
+        datetime(2027, 2, 1, 9),
+    ]

@@ -123,10 +123,22 @@ way. Instances come in order of their start; cancelled ones are skipped unless
 ## D-15. Rules without any value are valid
 
 `FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30` passes validation, as RFC 5545 does not
-forbid it, but it has no value. Iterating it scans every period up to the year
-9999 before it ends (about 15 seconds), as dateutil does. Callers that need a
-quick answer query a window (`between`) instead of iterating the whole rule.
-The generators of the property tests skip such rules.
+forbid it, but it has no value. Every day-level filter (month, day of the
+month, weekday, day of the year, week number for a given WKST) repeats after
+400 years of the Gregorian calendar, which hold exactly 146 097 days, 20 871
+weeks and 4 800 months. So the periods of a rule repeat after
+`units / gcd(units, INTERVAL)` steps (`periods.steps_in_cycle`), and a walk
+that has expanded that many periods in a row without a value can stop: the
+rule has no further value. A sub-daily walk stops the same way after 146 097
+days without a matching day. The walk of the example above now ends after
+about 11 700 periods instead of scanning up to 9999 (2.9 million periods,
+about 15 seconds before). `before()` may start such a walk once per window
+(D-26), so it costs a few cycles at most. The property
+`test_every_public_query_gives_a_value_or_a_recurkit_error_within_a_budget`
+(PP8) checks every public query of rules of any frequency, with COUNT, UNTIL
+or neither, on values of every kind across years 1 to 9999: each gives a
+value or a `RecurKitError`, within a budget that grows with the distance to
+the value it returns, and within a fixed budget when there is none.
 
 ## D-16. What a value of a zoned set carries
 

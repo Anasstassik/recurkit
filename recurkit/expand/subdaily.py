@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from math import gcd
 
-from recurkit.calendar_math import next_allowed_month_start
+from recurkit.calendar_math import DAYS_IN_GREGORIAN_CYCLE, next_allowed_month_start
 from recurkit.expand.filters import (
     DayFilter,
     OrdinalScope,
@@ -185,6 +185,7 @@ def sub_daily_values(
     plan: SubDailyPlan, first_index: int, bound: date | None
 ) -> Iterator[datetime]:
     index = plan.next_index(max(first_index, 0))
+    matched: date | None = None
     while index is not None:
         try:
             start = plan.origin + plan.step * index
@@ -193,12 +194,15 @@ def sub_daily_values(
         if bound is not None and _after(start, bound):
             return
         report_expanded_period()
+        if matched is None:
+            matched = start.date()
         if not plan.day_matches(start.date()):
             following = _next_day(plan, start.date())
-            if following is None:
+            if following is None or (following - matched).days > DAYS_IN_GREGORIAN_CYCLE:
                 return
             index = plan.next_index(max(index + 1, _first_index_on(plan, following)))
             continue
+        matched = start.date()
         values = plan.values_in(start)
         assert len(values) <= plan.most
         yield from apply_set_pos(values, plan.by_set_pos)

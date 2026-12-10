@@ -1,13 +1,10 @@
-from collections.abc import Iterator
 from datetime import date, datetime
-from itertools import islice
 
 from recurkit import Rule, Weekday
-from recurkit.expand import plan_for
+from recurkit.expand import ExpansionPlan, plan_for
 from recurkit.expand.periods import (
     Period,
     first_step_ending_at_or_after,
-    iter_periods,
     period_at,
     period_start,
     shift_period_start,
@@ -16,31 +13,32 @@ from recurkit.expand.periods import (
 from recurkit.rule import Frequency
 
 
-def _take(periods: Iterator[Period], n: int) -> list[Period]:
-    return list(islice(periods, n))
+def _take(plan: ExpansionPlan, n: int) -> list[Period]:
+    periods = [period_at(plan, step) for step in range(n)]
+    return [period for period in periods if period is not None]
 
 
 def test_periods_for_every_frequency_with_interval() -> None:
     start = datetime(2026, 1, 31, 9)
     yearly = plan_for(Rule.parse("FREQ=YEARLY;INTERVAL=2", dtstart=start))
-    assert [p.first for p in _take(iter_periods(yearly), 3)] == [
+    assert [p.first for p in _take(yearly, 3)] == [
         date(2026, 1, 1),
         date(2028, 1, 1),
         date(2030, 1, 1),
     ]
     monthly = plan_for(Rule.parse("FREQ=MONTHLY;INTERVAL=5", dtstart=start))
-    assert [(p.first, p.last) for p in _take(iter_periods(monthly), 3)] == [
+    assert [(p.first, p.last) for p in _take(monthly, 3)] == [
         (date(2026, 1, 1), date(2026, 1, 31)),
         (date(2026, 6, 1), date(2026, 6, 30)),
         (date(2026, 11, 1), date(2026, 11, 30)),
     ]
     weekly = plan_for(Rule.parse("FREQ=WEEKLY;INTERVAL=2", dtstart=start))
-    assert [p.first for p in _take(iter_periods(weekly), 2)] == [
+    assert [p.first for p in _take(weekly, 2)] == [
         date(2026, 1, 26),
         date(2026, 2, 9),
     ]
     daily = plan_for(Rule.parse("FREQ=DAILY;INTERVAL=3", dtstart=start))
-    assert [p.first for p in _take(iter_periods(daily), 2)] == [date(2026, 1, 31), date(2026, 2, 3)]
+    assert [p.first for p in _take(daily, 2)] == [date(2026, 1, 31), date(2026, 2, 3)]
 
 
 def test_period_boundaries_across_months_and_leap_years() -> None:

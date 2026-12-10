@@ -8,10 +8,9 @@ from recurkit.expand import after, between, candidates, occurrences, plan_for
 from recurkit.expand.defaults import NthWeekday
 from recurkit.expand.jump import (
     can_jump,
-    next_productive_step,
     occurrences_from,
 )
-from recurkit.expand.periods import period_at
+from recurkit.expand.periods import next_productive_step, period_at
 
 
 def test_query_far_from_dtstart_starts_at_the_window() -> None:

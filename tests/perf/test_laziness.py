@@ -351,3 +351,50 @@ def test_each_thread_counts_only_its_own_work() -> None:
         list(islice(occurrences(rule), 5))
     assert seen[0] >= 50
     assert ours.count < 50
+
+
+@pytest.mark.parametrize(
+    ("text", "max_periods"),
+    [
+        ("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30", 12_000),
+        ("FREQ=HOURLY;BYMONTH=2;BYMONTHDAY=30", 12_000),
+        ("FREQ=MONTHLY;BYMONTH=2,4;BYMONTHDAY=31", 1_700),
+        ("FREQ=YEARLY;BYMONTH=4;BYMONTHDAY=31", 401),
+    ],
+)
+def test_a_rule_without_values_stops_after_one_gregorian_cycle(
+    periods: ExpandedPeriods, text: str, max_periods: int
+) -> None:
+    rule = Rule.parse(text, datetime(2000, 1, 1, 9))
+    assert next(occurrences(rule), None) is None
+    assert periods.count <= max_periods
+    periods.count = 0
+    assert after(rule, datetime(2026, 1, 1)) is None
+    assert periods.count <= max_periods
+
+
+@pytest.mark.parametrize(
+    ("start", "expected", "work"),
+    [
+        (datetime(2000, 1, 1, 9), [datetime(2000, 2, 29, 9), datetime(2400, 2, 29, 9)], 10),
+        (datetime(2001, 1, 1, 9), [], 8),
+    ],
+)
+def test_the_cycle_counts_steps_of_the_interval(
+    periods: ExpandedPeriods, start: datetime, expected: list[datetime], work: int
+) -> None:
+    rule = Rule.parse("FREQ=YEARLY;INTERVAL=100;BYMONTH=2;BYMONTHDAY=29", start)
+    assert list(islice(occurrences(rule), 2)) == expected
+    assert after(rule, datetime(2000, 3, 1)) == (expected[1] if expected else None)
+    assert periods.count == work
+
+
+def test_a_sub_daily_rule_limited_to_one_month_jumps_to_that_month(
+    periods: ExpandedPeriods,
+) -> None:
+    rule = Rule.parse("FREQ=SECONDLY;BYMONTH=2", datetime(2026, 1, 1))
+    assert after(rule, datetime(2026, 3, 1)) == datetime(2027, 2, 1)
+    assert periods.count <= 4
+    periods.count = 0
+    assert before(rule, datetime(2026, 12, 1)) == datetime(2026, 2, 28, 23, 59, 59)
+    assert periods.count <= 64

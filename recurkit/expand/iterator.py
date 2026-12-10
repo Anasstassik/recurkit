@@ -7,7 +7,7 @@ from recurkit.errors import TimeZoneError
 from recurkit.expand.defaults import ExpansionPlan, plan_for
 from recurkit.expand.expanders import expand_period
 from recurkit.expand.filters import DayFilter, limits_for
-from recurkit.expand.periods import Period, iter_periods
+from recurkit.expand.periods import Period, next_productive_step, period_at, steps_in_cycle
 from recurkit.expand.setpos import apply_set_pos
 from recurkit.expand.subdaily import is_sub_daily, sub_daily_plan, sub_daily_values
 from recurkit.expand.work import report_expanded_period
@@ -71,11 +71,26 @@ def _day_values(plan: ExpansionPlan, bound: Occurrence | None) -> Iterator[Occur
     bound_day = _bound_day(bound) if bound is not None else None
     if not plan.reachable():
         return
+    for values in productive_periods(plan, 0, bound_day):
+        yield from values
+
+
+def productive_periods(
+    plan: ExpansionPlan, step: int, bound_day: date | None
+) -> Iterator[list[Occurrence]]:
     limits = limits_for(plan)
-    for period in iter_periods(plan):
-        if bound_day is not None and period.first > bound_day:
+    cycle, quiet_from = steps_in_cycle(plan), step
+    while (found := next_productive_step(plan, step, bound_day)) is not None:
+        period = period_at(plan, found)
+        if period is None or (bound_day is not None and period.first > bound_day):
             return
-        yield from period_occurrences(plan, period, limits)
+        values = period_occurrences(plan, period, limits)
+        if values:
+            quiet_from = found + 1
+        elif found + 1 - quiet_from >= cycle:
+            return
+        yield values
+        step = found + 1
 
 
 def finish(

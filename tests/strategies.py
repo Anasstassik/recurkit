@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from hypothesis import strategies as st
+
+from recurkit import Weekday, WeekdayNum
+from recurkit.rule import Frequency, RuleParts
 
 WEEKDAY_CODES = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 
@@ -145,3 +148,38 @@ def event_texts(draw: st.DrawFn) -> str:
     if draw(st.booleans()):
         lines.append("STATUS:" + draw(st.sampled_from(("TENTATIVE", "CONFIRMED", "CANCELLED"))))
     return "\n".join([*lines, "END:VEVENT"])
+
+
+ints = st.integers
+weekday_nums = st.builds(
+    WeekdayNum,
+    st.sampled_from(list(Weekday)),
+    st.one_of(st.none(), ints(1, 53), ints(-53, -1)),
+)
+untils = st.one_of(
+    st.none(),
+    st.dates(date(1900, 1, 1), date(2100, 12, 31)),
+    st.datetimes(datetime(1900, 1, 1), datetime(2100, 1, 1)).map(
+        lambda d: d.replace(microsecond=0)
+    ),
+    st.datetimes(datetime(1900, 1, 1), datetime(2100, 1, 1)).map(
+        lambda d: d.replace(microsecond=0, tzinfo=UTC)
+    ),
+)
+rules = st.builds(
+    RuleParts,
+    freq=st.sampled_from(list(Frequency)),
+    interval=ints(1, 1000),
+    count=st.one_of(st.none(), ints(1, 10_000)),
+    until=untils,
+    by_month=st.lists(ints(1, 12), max_size=3).map(tuple),
+    by_week_no=st.lists(st.one_of(ints(1, 53), ints(-53, -1)), max_size=2).map(tuple),
+    by_year_day=st.lists(st.one_of(ints(1, 366), ints(-366, -1)), max_size=2).map(tuple),
+    by_month_day=st.lists(st.one_of(ints(1, 31), ints(-31, -1)), max_size=3).map(tuple),
+    by_day=st.lists(weekday_nums, max_size=3).map(tuple),
+    by_set_pos=st.lists(st.one_of(ints(1, 366), ints(-366, -1)), max_size=2).map(tuple),
+    wkst=st.sampled_from(list(Weekday)),
+    by_hour=st.lists(ints(0, 23), max_size=2).map(tuple),
+    by_minute=st.lists(ints(0, 59), max_size=2).map(tuple),
+    by_second=st.lists(ints(0, 59), max_size=2).map(tuple),
+)

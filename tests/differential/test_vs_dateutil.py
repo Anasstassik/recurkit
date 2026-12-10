@@ -178,3 +178,30 @@ def test_tz_03_zoned_sub_daily_rules_match_dateutil(
 def _exists(wall: datetime, zone: ZoneInfo) -> bool:
     there = wall.replace(tzinfo=zone).astimezone(UTC).astimezone(zone)
     return there.replace(tzinfo=None) == wall
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    text=st.sampled_from(FREQUENCIES).flatmap(lambda f: rule_texts(f, set_pos=True)),
+    dtstart=dtstarts,
+    days=st.integers(0, 3 * 366),
+    count=st.one_of(st.none(), st.integers(1, 30)),
+    utc=st.booleans(),
+)
+def test_rules_with_until_or_count_in_the_text_match_dateutil(
+    text: str, dtstart: datetime, days: int, count: int | None, utc: bool
+) -> None:
+    if utc:
+        dtstart = dtstart.replace(tzinfo=UTC)
+    if count is None:
+        until = dtstart + timedelta(days=days, minutes=7)
+        text += f";UNTIL={until:%Y%m%dT%H%M%S}" + ("Z" if utc else "")
+    else:
+        text += f";COUNT={count}"
+    rule = Rule.parse(text, dtstart=dtstart)
+    if rule.freq is Frequency.WEEKLY and rule.by_set_pos:
+        return
+    ours = list(islice(occurrences(rule, until=dtstart + HORIZON), LIMIT))
+    assume(count is None or len(ours) == count)
+    reference = list(islice(_dateutil(text, dtstart), LIMIT))
+    assert ours == reference, text
