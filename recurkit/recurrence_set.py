@@ -83,6 +83,17 @@ class RecurrenceSet:
         self.local_rule = self._local_rule()
         self.rdates = tuple(unique_sorted(self._place(v) for v in explicit[0]))
         self.exdates = frozenset(self._place(v) for v in explicit[1])
+        shifted = self._shifted_start()
+        self._explicit = tuple(unique_sorted((*self.rdates, *shifted)))
+
+    def _shifted_start(self) -> tuple[Occurrence, ...]:
+        dtstart = self.rule.require_dtstart()
+        if self.frame is None or not isinstance(dtstart, datetime) or self.frame.exists(dtstart):
+            return ()
+        if next(candidates(self.local_rule), None) != dtstart:
+            return ()
+        value = self.frame.place(dtstart)
+        return () if self._until is not None and value > self._until else (value,)
 
     @property
     def tzid(self) -> str | None:
@@ -141,9 +152,9 @@ class RecurrenceSet:
     def _values(
         self, start: Occurrence | None = None, stop: Occurrence | None = None
     ) -> Iterator[Occurrence]:
-        rdates: Iterable[Occurrence] = self.rdates
+        rdates: Iterable[Occurrence] = self._explicit
         if start is not None:
-            rdates = self.rdates[bisect_left(self.rdates, start) :]
+            rdates = self._explicit[bisect_left(self._explicit, start) :]
         local_start, local_stop = start, stop
         if self.frame is not None:
             local_start, local_stop = self.frame.local_window(start, stop)
@@ -206,7 +217,7 @@ class RecurrenceSet:
 
     def _earliest(self) -> Occurrence:
         start = self._place(self.rule.require_dtstart())
-        return min(start, self.rdates[0]) if self.rdates else start
+        return min(start, self._explicit[0]) if self._explicit else start
 
     def __repr__(self) -> str:
         zone = f", tzid={self.tzid!r}" if self.tzid else ""

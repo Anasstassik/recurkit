@@ -5,11 +5,10 @@ from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 
 from recurkit.errors import TimeZoneError
-from recurkit.expand import occurrences
+from recurkit.expand import before, occurrences
 from recurkit.ical.vtimezone import Observance, VTimezone
 from recurkit.timezones import TimeZoneProvider
 
-_AHEAD = timedelta(days=800)
 _LAST_LOCAL = datetime.max - timedelta(days=2)
 
 
@@ -22,30 +21,47 @@ def onsets(observance: Observance, until: datetime) -> Iterator[datetime]:
     yield from (value for value in observance.rdates if value <= until)
 
 
+def last_onset(observance: Observance, local: datetime) -> datetime | None:
+    if local < observance.start:
+        return None
+    found = observance.start
+    if observance.rule is not None:
+        value = before(observance.rule, local, inclusive=True)
+        if isinstance(value, datetime) and value > found:
+            found = value
+    index = bisect_right(observance.rdates, local)
+    if index and observance.rdates[index - 1] > found:
+        found = observance.rdates[index - 1]
+    return found
+
+
+def _local(instant: datetime, offset: timedelta) -> datetime:
+    utc = instant.astimezone(UTC).replace(tzinfo=None)
+    return min(utc, _LAST_LOCAL) + offset
+
+
 class ZoneTransitions:
     def __init__(self, zone: VTimezone):
         self.zone = zone
         self.initial = min(zone.observances, key=lambda o: o.start).offset_from
-        self.horizon: datetime | None = None
-        self.starts: list[datetime] = []
-        self.offsets: list[timedelta] = []
 
     def offset_at(self, instant: datetime) -> timedelta:
-        local = instant.astimezone(UTC).replace(tzinfo=None)
-        if self.horizon is None or local > self.horizon:
-            self._cover(min(local, _LAST_LOCAL - _AHEAD) + _AHEAD)
-        index = bisect_right(self.starts, instant)
-        return self.initial if index == 0 else self.offsets[index - 1]
+        latest: tuple[datetime, timedelta] | None = None
+        for observance in self.zone.observances:
+            onset = last_onset(observance, _local(instant, observance.offset_from))
+            if onset is None:
+                continue
+            change = (onset - observance.offset_from, observance.offset_to)
+            latest = change if latest is None else max(latest, change)
+        return self.initial if latest is None else latest[1]
 
-    def _cover(self, horizon: datetime) -> None:
+    def transitions(self, until: datetime) -> list[tuple[datetime, timedelta]]:
         changes = sorted(
             ((local - o.offset_from).replace(tzinfo=UTC), o.offset_to)
             for o in self.zone.observances
-            for local in onsets(o, horizon)
+            for local in onsets(o, _local(until, o.offset_from))
         )
-        self.starts = [at for at, _ in changes]
-        self.offsets = [offset for _, offset in changes]
-        self.horizon = datetime.max if horizon == _LAST_LOCAL else horizon - timedelta(days=2)
+        return [(at, offset) for at, offset in changes if at <= until]
 
 
 class VTimezoneProvider(TimeZoneProvider):
@@ -74,5 +90,4 @@ class VTimezoneProvider(TimeZoneProvider):
         zone = self._zones.get(tzid)
         if zone is None:
             raise TimeZoneError("the zone has no VTIMEZONE in this calendar", tzid=tzid)
-        zone.offset_at(until)
-        return [(at, o) for at, o in zip(zone.starts, zone.offsets, strict=True) if at <= until]
+        return zone.transitions(until)

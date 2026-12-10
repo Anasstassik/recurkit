@@ -10,13 +10,14 @@ from recurkit.expand.query import (
     last_in_windows,
     last_value,
 )
-from recurkit.expand.work import ExpandedPeriods, count_expanded_periods
+from recurkit.expand.work import ExpandedPeriods, WorkLimitExceeded, count_expanded_periods
 
 __all__ = [
     "ExpandedPeriods",
     "ExpansionPlan",
     "Occurrence",
     "ValidityCheck",
+    "WorkLimitExceeded",
     "after",
     "before",
     "between",

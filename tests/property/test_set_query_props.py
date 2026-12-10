@@ -220,3 +220,42 @@ def test_p8_every_rule_value_is_in_the_set_and_back(
     for value in moments(values):
         wall = provider.to_local(tzid, value)
         assert wall in walls or value == first
+
+
+GAPS = {
+    "Europe/Berlin": datetime(2026, 3, 29, 2),
+    "Europe/Kyiv": datetime(2026, 3, 29, 3),
+    "America/New_York": datetime(2026, 3, 8, 2),
+}
+GAP_RULES = (
+    "FREQ=HOURLY",
+    "FREQ=HOURLY;INTERVAL=2",
+    "FREQ=MINUTELY;INTERVAL=15",
+    "FREQ=MINUTELY;INTERVAL=25",
+    "FREQ=HOURLY;COUNT=5",
+    "FREQ=DAILY",
+    "FREQ=HOURLY;BYHOUR=1,3,5,7",
+)
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    zone=st.sampled_from(sorted(GAPS)),
+    text=st.sampled_from(GAP_RULES),
+    minute=st.integers(0, 59),
+    low_minutes=st.integers(-180, 360),
+    length=st.integers(0, 300),
+)
+def test_pp10_window_queries_find_a_dtstart_moved_out_of_a_gap(
+    zone: str, text: str, minute: int, low_minutes: int, length: int
+) -> None:
+    dtstart = GAPS[zone] + timedelta(minutes=minute)
+    rset = RecurrenceSet(Rule.parse(text, dtstart=dtstart, tzid=zone))
+    low = next(iter(rset)) - timedelta(hours=3) + timedelta(minutes=low_minutes)
+    high = low + timedelta(minutes=length)
+    walk = list(takewhile(lambda v: v <= high + timedelta(days=2), islice(rset, 400)))
+    assert walk == sorted(set(walk))
+    assert list(rset.between(low, high)) == [v for v in walk if low <= v <= high]
+    assert rset.after(low) == next((v for v in walk if v > low), None)
+    assert rset.after(low, inclusive=True) == next((v for v in walk if v >= low), None)
+    assert rset.before(high) == next((v for v in reversed(walk) if v < high), None)

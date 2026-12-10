@@ -1,20 +1,23 @@
+import threading
 import tracemalloc
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from itertools import islice
 
 import pytest
 
-from recurkit import RecurrenceSet, Rule
+from recurkit import RecurrenceSet, Rule, parse_ics
 from recurkit.expand import (
     ExpandedPeriods,
+    WorkLimitExceeded,
     after,
     before,
     between,
     count_expanded_periods,
     occurrences,
 )
-from recurkit.timezones import FakeProvider
+from recurkit.ical import VTimezoneProvider, vtimezone_from_posix
+from recurkit.timezones import FakeProvider, parse_posix_tz
 
 pytestmark = pytest.mark.perf
 
@@ -182,3 +185,72 @@ def test_sub_daily_times_the_interval_never_reaches_give_no_values_without_work(
     assert after(rule, datetime(2026, 6, 15)) is None
     assert before(rule, datetime(2026, 6, 15)) is None
     assert periods.count == 0
+
+
+def _dense_zone_calendar(freq: str) -> str:
+    return "\r\n".join(
+        [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:x",
+            "BEGIN:VTIMEZONE",
+            "TZID:Office/Here",
+            "BEGIN:STANDARD",
+            "DTSTART:20250101T000000",
+            f"RRULE:FREQ={freq}",
+            "TZOFFSETFROM:+0100",
+            "TZOFFSETTO:+0100",
+            "END:STANDARD",
+            "END:VTIMEZONE",
+            "BEGIN:VEVENT",
+            "UID:a",
+            "DTSTART;TZID=Office/Here:20260105T090000",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ]
+    )
+
+
+@pytest.mark.parametrize("freq", ["MINUTELY", "SECONDLY", "HOURLY;INTERVAL=7"])
+def test_a_dense_observance_rule_costs_bounded_work(freq: str) -> None:
+    with count_expanded_periods(limit=10_000):
+        (event,) = parse_ics(_dense_zone_calendar(freq))
+    assert event.start == datetime(2026, 1, 5, 8, tzinfo=UTC)
+
+
+def _periods_for_yearly_offsets(years: int) -> int:
+    zone = vtimezone_from_posix(parse_posix_tz("America/New_York", "EST5EDT,M3.2.0,M11.1.0"))
+    provider = VTimezoneProvider([zone])
+    with count_expanded_periods() as periods:
+        for year in range(1970, 1970 + years):
+            provider.utc_offset("America/New_York", datetime(year, 7, 1, tzinfo=UTC))
+    return periods.count
+
+
+def test_offsets_asked_year_after_year_cost_work_linear_in_the_years() -> None:
+    assert _periods_for_yearly_offsets(400) <= 2.5 * _periods_for_yearly_offsets(200)
+
+
+def test_a_limit_stops_the_work_inside_the_call() -> None:
+    rule = Rule.parse("FREQ=DAILY", datetime(2026, 1, 1))
+    with pytest.raises(WorkLimitExceeded) as stopped, count_expanded_periods(limit=1000) as periods:
+        list(islice(occurrences(rule), 5000))
+    assert (stopped.value.limit, periods.count) == (1000, 1001)
+
+
+def test_each_thread_counts_only_its_own_work() -> None:
+    rule = Rule.parse("FREQ=DAILY", datetime(2026, 1, 1))
+    seen: list[int] = []
+
+    def other() -> None:
+        with count_expanded_periods() as theirs:
+            list(islice(occurrences(rule), 50))
+        seen.append(theirs.count)
+
+    with count_expanded_periods() as ours:
+        worker = threading.Thread(target=other)
+        worker.start()
+        worker.join()
+        list(islice(occurrences(rule), 5))
+    assert seen[0] >= 50
+    assert ours.count < 50

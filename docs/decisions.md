@@ -312,6 +312,15 @@ though their instants are before UNTIL. The local UNTIL is now widened like the
 high end of a query window (D-26), and values whose instant is after UNTIL end
 the series.
 
+A DTSTART shifted out of a gap that matches the rule (D-03) is kept as an
+explicit value of the set next to the RDATEs (`RecurrenceSet._explicit`), but it
+is not written as an RDATE. A window query starts its walk over the rule at
+the period of its bound, which can skip the period of DTSTART, so it finds the
+shifted DTSTART the same way as an RDATE; a walk from DTSTART gives it twice,
+and the merge of rule values and explicit values keeps one. `between`, `after`
+and `before` around the gap agree with iteration (PP10,
+`test_pp10_window_queries_find_a_dtstart_moved_out_of_a_gap`).
+
 ## D-28. Reading VTIMEZONE
 
 `parse_ics` reads every VTIMEZONE of a calendar into `Calendar.timezones`
@@ -334,10 +343,17 @@ observance gives onsets: its DTSTART, the values of its RRULE (expanded by the
 ordinary expand layer, D-28) and its RDATEs. An onset is a local time in
 TZOFFSETFROM, so its instant is the onset minus TZOFFSETFROM, and from that
 instant TZOFFSETTO is in effect. Before the first onset the zone has the
-TZOFFSETFROM of the earliest observance. Onsets are generated lazily up to
-about two years past the latest instant asked for and searched with `bisect`,
-so a query in year 9999 works and a query near today does not expand the rules
-for centuries. P9 compares offsets, gaps and folds with zoneinfo for Kyiv,
+TZOFFSETFROM of the earliest observance. For an instant each observance is
+asked for its last onset at or before it: `expand.before` on its RRULE, which
+jumps arithmetically to the period of the instant, and `bisect` on its RDATEs.
+The latest of these onsets gives the offset. No list of transitions is kept,
+so the work of one query does not grow with the distance from DTSTART, a query
+in year 9999 works, and a dense observance rule (`FREQ=MINUTELY` or
+`FREQ=SECONDLY`) costs a few periods instead of every minute since its DTSTART
+(Bugs 20 and 21 of the final review; `test_offsets_asked_year_after_year_cost_work_linear_in_the_years`).
+`count_expanded_periods(limit=...)` raises `WorkLimitExceeded` inside the call
+once the limit is passed, so a budget test stops a call that would not end, and
+each thread or task has its own counters (`contextvars`). P9 compares offsets, gaps and folds with zoneinfo for Kyiv,
 New York, Sydney, Kolkata and Lord Howe (half-hour DST) in 2008-2037, and the
 shared transition cases run on all three providers.
 

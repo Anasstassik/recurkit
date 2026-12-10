@@ -1,8 +1,10 @@
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
+import pytest
+
 from recurkit import RecurrenceSet, Rule
-from tests.values import moments
+from tests.values import moment, moments
 
 BERLIN = "Europe/Berlin"
 
@@ -52,3 +54,15 @@ def test_tz_01_utc_until_in_the_second_pass_of_a_fold_keeps_the_first_pass() -> 
         ("25 02:00", SUMMER),
         ("25 03:00", WINTER),
     ]
+
+
+@pytest.mark.parametrize("text", ["FREQ=HOURLY", "FREQ=MINUTELY;INTERVAL=15"])
+def test_tz_02_window_queries_find_the_dtstart_shifted_out_of_the_gap(text: str) -> None:
+    rset = RecurrenceSet(Rule.parse(text, dtstart=datetime(2026, 3, 29, 2, 30), tzid=BERLIN))
+    first = moment(next(iter(rset)))
+    assert (first.strftime("%d %H:%M"), first.utcoffset()) == ("29 03:30", SUMMER)
+    window = rset.between(datetime(2026, 3, 29, 3, 0), datetime(2026, 3, 29, 3, 40))
+    assert list(window) == [first]
+    assert rset.after(first, inclusive=True) == first
+    assert rset.before(datetime(2026, 3, 29, 3, 35)) == first
+    assert rset.after(datetime(2026, 3, 29, 0, 0, tzinfo=UTC)) == first
