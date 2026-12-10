@@ -527,3 +527,29 @@ gcd(INTERVAL, 12)) is empty and stops at once, as a BYSETPOS that no period
 can reach does (D-32). Tests in `tests/perf/test_laziness.py` give absolute
 budgets for these queries and check that the work of `before()` grows only a
 little when the distance from the last value to the bound doubles.
+
+## D-38. The grammar is ASCII, numbers have any length
+
+RFC 5234 2.3 says that ABNF strings are case insensitive and US-ASCII, and
+RFC 5545 builds every value that is not TEXT from ASCII characters. Before
+this change the parsers called `str.upper()` and `str.strip()` first, and
+both reach outside ASCII: `upper()` turns `ı` (U+0131) into `I` and `ſ`
+(U+017F) into `S`, so `FREQ=DAıLY`, `BYDAY=ſU`, `PT5ſ` and `STATUS:CONFıRMED`
+were accepted, and `strip()` removed Unicode spaces and line breaks after
+UNTIL, DURATION, STATUS, TZOFFSETTO and inside RDATE lists. Now
+`calendar_math.ascii_upper` changes the case only of ASCII text, so a value
+with any other character fails the same check as any other malformed value
+and keeps its usual error. Values are trimmed of ASCII spaces only; the whole
+rule text may still start or end with ASCII white space. TEXT values
+(SUMMARY, UID, TZID, TZNAME, PRODID) stay UTF-8 (D-34).
+
+COUNT and INTERVAL are `1*DIGIT` in RFC 5545 3.3.10, and RRULE-05 and
+RRULE-06 ask only for a positive value, so the parser now reads any number of
+digits (dateutil and libical do the same), and every rule that `Rule` accepts
+reads back from `to_text()` (PP4). A sub-daily INTERVAL longer than the
+calendar is bounded by the number of steps in years 1 to 9999 before it is
+multiplied into a `timedelta`, which gives the same values: only DTSTART.
+
+A time part out of range names its field: hour over 23, minute over 59, or
+second over 59. Only second 60 is reported as an unsupported leap second
+(RRULE-27).

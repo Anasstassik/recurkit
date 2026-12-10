@@ -145,4 +145,4 @@ def unescape_text(value: str, line: int | None = None) -> str:
 
 
 def split_values(value: str) -> list[str]:
-    return [item.strip() for item in value.split(",") if item.strip()]
+    return [item.strip(" ") for item in value.split(",") if item.strip(" ")]

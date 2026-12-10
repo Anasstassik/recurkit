@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta, timezone
 from enum import Enum
 
-from recurkit.calendar_math import shifted
+from recurkit.calendar_math import ascii_upper, shifted
 from recurkit.errors import ICalParseError, QueryError, RuleValidationError
 from recurkit.expand import Occurrence
 from recurkit.ical.components import Component
@@ -191,7 +191,7 @@ def _enum[E: Enum](component: Component, name: str, kind: type[E]) -> E | None:
     if line is None:
         return None
     try:
-        return kind(line.value.strip().upper())
+        return kind(ascii_upper(line.value.strip(" ")))
     except ValueError:
         raise RuleValidationError(
             "EVT-07", f"{name} on line {line.line} cannot be {line.value!r}"
@@ -208,7 +208,7 @@ def _recurrence_id(
     if value.tzid is not None:
         provider.check_zone(value.tzid)
     scope = line.param("RANGE")
-    if scope is not None and scope.upper() != "THISANDFUTURE":
+    if scope is not None and ascii_upper(scope) != "THISANDFUTURE":
         raise RuleValidationError(
             "RID-02", f"RECURRENCE-ID on line {line.line} cannot have RANGE={scope}"
         )

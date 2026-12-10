@@ -15,6 +15,15 @@ WEEK = "BYDAY=MO,TU,WE,TH,FR,SA,SU"
     [
         (f"FREQ=MONTHLY;{WORKDAYS};BYSETPOS=1", "monthly on the first weekday at 09:00"),
         (f"FREQ=MONTHLY;{WORKDAYS};BYSETPOS=-1", "monthly on the last weekday at 09:00"),
+        (
+            f"FREQ=MONTHLY;{WORKDAYS};BYHOUR=9,17;BYSETPOS=-1",
+            "monthly on weekdays keeping the last at 09:00 and 17:00",
+        ),
+        (f"FREQ=DAILY;{WORKDAYS};BYSETPOS=1", "daily on weekdays keeping the 1st at 09:00"),
+        (
+            f"FREQ=HOURLY;{WEEK};BYSETPOS=-1",
+            "hourly on every day of the week keeping the last from 09:00",
+        ),
         (f"FREQ=WEEKLY;{WEEK}", "weekly on every day of the week at 09:00"),
         (f"FREQ=WEEKLY;INTERVAL=2;{WEEK}", "every other week on every day of the week at 09:00"),
         (

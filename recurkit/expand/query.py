@@ -12,7 +12,7 @@ from recurkit.expand.iterator import (
     require_floating,
 )
 from recurkit.expand.jump import can_jump, candidates
-from recurkit.expand.subdaily import UNITS
+from recurkit.expand.subdaily import UNITS, bounded_interval
 from recurkit.rule.model import Rule
 
 _FIRST_SPAN = timedelta(days=8)
@@ -21,7 +21,7 @@ _FIRST_PERIODS = 8
 
 def first_span(rule: Rule) -> timedelta:
     unit = UNITS.get(rule.freq)
-    return _FIRST_SPAN if unit is None else unit * rule.interval * _FIRST_PERIODS
+    return _FIRST_SPAN if unit is None else unit * bounded_interval(rule) * _FIRST_PERIODS
 
 
 def coerce_bound(rule: Rule, bound: Occurrence) -> Occurrence:

@@ -45,7 +45,7 @@ def _check_header(calendar: Component) -> str:
     if version is None or prodid is None:
         missing = "VERSION" if version is None else "PRODID"
         raise RuleValidationError("ICAL-08", f"VCALENDAR on line {calendar.line} has no {missing}")
-    if version.value.strip() != SUPPORTED_VERSION:
+    if version.value.strip(" ") != SUPPORTED_VERSION:
         raise RuleValidationError(
             "ICAL-08", f"VERSION on line {version.line} is {version.value!r}, expected 2.0"
         )

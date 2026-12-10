@@ -5,15 +5,16 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-from recurkit.calendar_math import Weekday, is_valid_date
+from recurkit.calendar_math import Weekday, ascii_upper, is_valid_date
 from recurkit.errors import RuleSyntaxError, RuleValidationError
 from recurkit.rule.model import Frequency, RuleParts, WeekdayNum
 
-_INTEGER = re.compile(r"[+-]?\d{1,9}", re.ASCII)
-_UNSIGNED = re.compile(r"\d{1,9}", re.ASCII)
+_INTEGER = re.compile(r"[+-]?\d+", re.ASCII)
+_UNSIGNED = re.compile(r"\d+", re.ASCII)
 _WEEKDAY_NUM = re.compile(r"(?P<n>[+-]?\d{1,2})?(?P<day>MO|TU|WE|TH|FR|SA|SU)", re.ASCII)
 _DATE = re.compile(r"(\d{4})(\d{2})(\d{2})", re.ASCII)
 _DATE_TIME = re.compile(r"(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)", re.ASCII)
+_BLANKS = " \t\r\n"
 _DATE_TIME_WITH_OFFSET = re.compile(r"\d{8}T\d{6}[+-]\d{4}", re.ASCII)
 
 
@@ -40,12 +41,14 @@ def _split_parts(text: str, body: str, offset: int) -> Iterator[_Part]:
             raise RuleSyntaxError(
                 f"rule part {name!r} has an empty value", text=text, position=position
             )
-        yield _Part(name.strip(" ").upper(), value.strip(" "), position, position + len(name) + 1)
+        yield _Part(
+            ascii_upper(name.strip(" ")), value.strip(" "), position, position + len(name) + 1
+        )
         position += len(chunk) + 1
 
 
 def parse_date_or_datetime(value: str) -> date | datetime:
-    value = value.strip().upper()
+    value = ascii_upper(value.strip(" "))
     if _DATE_TIME_WITH_OFFSET.fullmatch(value):
         raise RuleValidationError("DT-03", f"date-time with a UTC offset is not allowed: {value}")
     match = _DATE.fullmatch(value)
@@ -60,8 +63,14 @@ def parse_date_or_datetime(value: str) -> date | datetime:
     year, month, day, hour, minute, second = (int(g) for g in match.groups()[:6])
     if not is_valid_date(year, month, day):
         raise ValueError(f"invalid date {value}")
-    if hour > 23 or minute > 59 or second > 59:
+    if hour > 23:
+        raise ValueError(f"invalid time {value}: hour {hour} is over 23")
+    if minute > 59:
+        raise ValueError(f"invalid time {value}: minute {minute} is over 59")
+    if second == 60:
         raise ValueError(f"invalid time {value} (leap seconds are not supported)")
+    if second > 59:
+        raise ValueError(f"invalid time {value}: second {second} is over 59")
     tzinfo = UTC if match.group(7) else None
     return datetime(year, month, day, hour, minute, second, tzinfo=tzinfo)
 
@@ -161,7 +170,7 @@ class _RuleBuilder:
 
     def _freq(self, part: _Part) -> Frequency:
         try:
-            return Frequency(part.value.upper())
+            return Frequency(ascii_upper(part.value))
         except ValueError:
             raise self.error(f"unknown FREQ value {part.value!r}", part.value_position) from None
 
@@ -175,7 +184,7 @@ class _RuleBuilder:
 
     def _by_day(self, part: _Part) -> tuple[WeekdayNum, ...]:
         result = []
-        for item in part.value.upper().split(","):
+        for item in ascii_upper(part.value).split(","):
             match = _WEEKDAY_NUM.fullmatch(item)
             if not match:
                 raise self.error(f"BYDAY: {item!r} is not a weekday", part.value_position)
@@ -202,9 +211,9 @@ def parse_rrule(
 ) -> RuleParts:
     if not isinstance(text, str):
         raise TypeError("rule text must be a string")
-    body = text.strip()
-    offset = len(text) - len(text.lstrip())
-    if body.upper().startswith("RRULE:"):
+    body = text.strip(_BLANKS)
+    offset = len(text) - len(text.lstrip(_BLANKS))
+    if ascii_upper(body).startswith("RRULE:"):
         body, offset = body[6:], offset + 6
     if not body:
         raise RuleSyntaxError("empty rule", text=text, position=offset)

@@ -164,7 +164,7 @@ class Weekday(IntEnum):
     @classmethod
     def from_code(cls, code: str) -> Weekday:
         try:
-            return cls(_WEEKDAY_CODES.index(code.upper()))
+            return cls(_WEEKDAY_CODES.index(ascii_upper(code)))
         except ValueError:
             raise ValueError(f"unknown weekday code: {code!r}") from None
 
@@ -342,3 +342,7 @@ def next_allowed_month_start(after_day: date, by_month: frozenset[int]) -> date 
         if month in by_month:
             return date(year, month, 1)
     return None
+
+
+def ascii_upper(text: str) -> str:
+    return text.upper() if text.isascii() else text

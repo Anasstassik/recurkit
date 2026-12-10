@@ -111,3 +111,59 @@ def test_event_errors_name_the_vevent_line() -> None:
         parse_ics(text)
     assert "in VEVENT on line 8" in caught.value.__notes__
     assert "in RRULE on line 11" in caught.value.__notes__
+
+
+def _event(*lines: str) -> str:
+    return _calendar(
+        "BEGIN:VEVENT",
+        "UID:a",
+        "DTSTAMP:20260101T000000Z",
+        "DTSTART:20260105T090000",
+        *lines,
+        "END:VEVENT",
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "error", "message"),
+    [
+        (
+            _calendar(
+                "BEGIN:VTIMEZONE",
+                "TZID:Office",
+                "BEGIN:STANDARD",
+                "DTSTART:20000101T000000",
+                "TZOFFSETFROM:+0100",
+                "TZOFFSETTO:+0100\u2003",
+                "END:STANDARD",
+                "END:VTIMEZONE",
+            ),
+            RuleValidationError,
+            "TZC-04",
+        ),
+        (_event("RDATE:20260107T090000\u3000,20260108T090000"), ICalParseError, "RDATE"),
+        (_event("DURATION:PT1H\u2003"), ICalParseError, "DURATION"),
+        (_event("DURATION:PT5\u017f"), ICalParseError, "DURATION"),
+        (_event("STATUS:CANCELLED\u2003"), RuleValidationError, "EVT-07"),
+        (_event("STATUS:CONF\u0131RMED"), RuleValidationError, "EVT-07"),
+        (
+            _event("RECURRENCE-ID;RANGE=TH\u0131SANDFUTURE:20260105T090000"),
+            RuleValidationError,
+            "RID-02",
+        ),
+    ],
+    ids=[
+        "em-space-after-tzoffsetto",
+        "ideographic-space-in-rdate",
+        "em-space-after-duration",
+        "long-s-in-duration",
+        "em-space-after-status",
+        "dotless-i-in-status",
+        "dotless-i-in-range",
+    ],
+)
+def test_unicode_white_space_or_letters_in_a_value_are_rejected(
+    text: str, error: type[Exception], message: str
+) -> None:
+    with pytest.raises(error, match=message):
+        parse_ics(text)

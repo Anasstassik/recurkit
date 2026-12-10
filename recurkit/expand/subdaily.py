@@ -32,6 +32,11 @@ def is_sub_daily(freq: Frequency) -> bool:
 
 
 DAY_UNITS = {Frequency.HOURLY: 24, Frequency.MINUTELY: 24 * 60, Frequency.SECONDLY: 24 * 3600}
+_CALENDAR_DAYS = (date.max - date.min).days + 1
+
+
+def bounded_interval(rule: Rule) -> int:
+    return min(rule.interval, DAY_UNITS[rule.freq] * _CALENDAR_DAYS)
 
 
 @dataclass(frozen=True)
@@ -145,11 +150,11 @@ def sub_daily_plan(rule: Rule) -> SubDailyPlan:
         cycle = TimeCycle(1, ())
     elif matches is not None:
         units = DAY_UNITS[rule.freq]
-        cycle = time_cycle(units, _offset(origin, rule.freq), rule.interval, matches)
+        cycle = time_cycle(units, _offset(origin, rule.freq), bounded_interval(rule), matches)
     return SubDailyPlan(
         freq=rule.freq,
         origin=origin,
-        step=UNITS[rule.freq] * rule.interval,
+        step=UNITS[rule.freq] * bounded_interval(rule),
         day_limits=_day_limits(rule),
         months=frozenset(rule.by_month),
         hours=hours,

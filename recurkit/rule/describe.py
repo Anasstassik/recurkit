@@ -74,7 +74,8 @@ def _days(rule: Rule) -> tuple[str | None, bool]:
         return None, False
     weekdays = {item.weekday for item in rule.by_day}
     plain = not rule.has_numeric_by_day
-    if plain and len(rule.by_set_pos) == 1 and weekdays in (WORKDAYS, set(Weekday)):
+    single = len(rule.by_set_pos) == 1 and _one_value_a_day(rule)
+    if plain and single and weekdays in (WORKDAYS, set(Weekday)):
         kind = "weekday" if weekdays == WORKDAYS else "day"
         return f"the {_position(rule.by_set_pos[0])} {kind}", True
     if plain and weekdays == WORKDAYS:
@@ -82,6 +83,12 @@ def _days(rule: Rule) -> tuple[str | None, bool]:
     if plain and len(weekdays) == 7:
         return "every day of the week", False
     return join_words([_weekday_item(item) for item in rule.by_day]), False
+
+
+def _one_value_a_day(rule: Rule) -> bool:
+    if rule.freq.rank <= Frequency.DAILY.rank:
+        return False
+    return not isinstance(rule.dtstart, datetime) or len(rule.times_of_day()) == 1
 
 
 def _period_phrase(rule: Rule) -> str:

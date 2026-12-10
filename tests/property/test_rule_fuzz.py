@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import islice
 
+import pytest
 from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
@@ -135,6 +136,41 @@ def test_a_digit_from_another_script_makes_a_valid_rule_a_syntax_error(
     except RuleSyntaxError:
         return
     raise AssertionError(f"accepted {text[:at] + digit + text[at + 1 :]!r}")
+
+
+LOOKALIKES = {"I": "\u0131", "S": "\u017f"}
+FOREIGN_BLANKS = ("\u00a0", "\u2003", "\u3000", "\n", "\t")
+
+
+@given(text=valid_texts, pick=st.integers(0, 1000))
+def test_a_letter_that_only_uppercases_to_ascii_makes_a_valid_rule_a_syntax_error(
+    text: str, pick: int
+) -> None:
+    try:
+        parse_rrule(text)
+    except RecurKitError:
+        assume(False)
+    positions = [i for i, char in enumerate(text) if char in LOOKALIKES]
+    assume(positions)
+    at = positions[pick % len(positions)]
+    changed = text[:at] + LOOKALIKES[text[at]] + text[at + 1 :]
+    assert changed.upper() == text.upper()
+    with pytest.raises(RuleSyntaxError):
+        parse_rrule(changed)
+
+
+@given(text=valid_texts, data=st.data(), blank=st.sampled_from(FOREIGN_BLANKS))
+def test_white_space_other_than_a_space_inside_a_valid_rule_is_a_syntax_error(
+    text: str, data: st.DataObject, blank: str
+) -> None:
+    try:
+        parse_rrule(text)
+    except RecurKitError:
+        assume(False)
+    last = len(text) if not blank.isascii() else len(text) - 1
+    at = data.draw(st.integers(1, last))
+    with pytest.raises(RuleSyntaxError):
+        parse_rrule(text[:at] + blank + text[at:])
 
 
 @given(parts=rules, dtstart=dtstarts)

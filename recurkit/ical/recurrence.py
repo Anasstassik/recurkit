@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
+from recurkit.calendar_math import ascii_upper
 from recurkit.errors import ICalParseError, RecurKitError, RuleValidationError
 from recurkit.expand import Occurrence
 from recurkit.ical.contentline import ContentLine, parse_content_lines, split_values
@@ -22,7 +23,7 @@ class DateValue:
 
 
 def parse_date_value(text: str, line: ContentLine) -> DateValue:
-    kind = (line.param("VALUE") or "DATE-TIME").upper()
+    kind = ascii_upper(line.param("VALUE") or "DATE-TIME")
     if kind == "PERIOD":
         raise ICalParseError(f"{line.name} values of type PERIOD are not supported", line=line.line)
     if kind not in ("DATE", "DATE-TIME"):

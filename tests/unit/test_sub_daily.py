@@ -165,3 +165,13 @@ def test_a_sub_daily_period_with_more_values_than_its_bound_is_an_internal_error
     rule = Rule.parse("FREQ=HOURLY;BYMINUTE=0,30", dtstart=datetime(2026, 1, 5, 9))
     with pytest.raises(AssertionError):
         next(occurrences(rule))
+
+
+@pytest.mark.parametrize("freq", ["HOURLY", "MINUTELY", "SECONDLY", "DAILY", "YEARLY"])
+def test_an_interval_longer_than_the_calendar_gives_only_dtstart(freq: str) -> None:
+    rule = Rule.parse(f"FREQ={freq};INTERVAL={10**30}", dtstart=START)
+    rset = RecurrenceSet(rule)
+    assert list(rset) == [START]
+    assert rset.before(datetime(9999, 1, 1)) == START
+    assert rset.after(START) is None
+    assert list(rset.between(START, datetime(9999, 1, 1))) == [START]

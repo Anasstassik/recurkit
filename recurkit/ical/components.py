@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+from recurkit.calendar_math import ascii_upper
 from recurkit.errors import ICalParseError
 from recurkit.ical.contentline import ContentLine, parse_content_lines
 
@@ -43,7 +44,7 @@ class Component:
 
 
 def _component_name(line: ContentLine) -> str:
-    name = line.value.strip().upper()
+    name = ascii_upper(line.value.strip(" "))
     if not name or line.params:
         raise ICalParseError(f"{line.name} needs a plain component name", line=line.line)
     return name

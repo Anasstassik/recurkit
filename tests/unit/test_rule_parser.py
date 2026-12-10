@@ -4,7 +4,7 @@ import pytest
 
 from recurkit import RuleSyntaxError, RuleValidationError
 from recurkit.calendar_math import Weekday
-from recurkit.rule import Frequency, WeekdayNum, parse_date_or_datetime, parse_rrule
+from recurkit.rule import Frequency, Rule, WeekdayNum, parse_date_or_datetime, parse_rrule
 
 
 def test_parse_full_rule() -> None:
@@ -120,3 +120,43 @@ def test_h2_values_outside_the_ascii_grammar_are_rejected(text: str) -> None:
 def test_date_values_accept_only_ascii_digits(value: str) -> None:
     with pytest.raises(ValueError, match="not a DATE"):
         parse_date_or_datetime(value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "FREQ=DA\u0131LY",
+        "FREQ=WEEKLY;BYDAY=\u017fU",
+        "FREQ=WEEKLY;WKST=\u017fU",
+        "FREQ=DAILY;\u0131NTERVAL=2",
+        "FREQ=DAILY;UNTIL=20260105T090000\n;BYDAY=MO",
+        "FREQ=DAILY;UNTIL=20260105T090000\u2003;BYDAY=MO",
+        "\u2003FREQ=DAILY",
+        "FREQ=DAILY\u3000",
+    ],
+    ids=[
+        "dotless-i-in-freq",
+        "long-s-in-byday",
+        "long-s-in-wkst",
+        "dotless-i-in-a-part-name",
+        "line-break-after-until",
+        "em-space-after-until",
+        "em-space-before-the-rule",
+        "ideographic-space-after-the-rule",
+    ],
+)
+def test_characters_outside_the_ascii_grammar_are_rejected(text: str) -> None:
+    with pytest.raises(RuleSyntaxError):
+        parse_rrule(text)
+
+
+@pytest.mark.parametrize(
+    ("count", "interval"),
+    [(1_000_000_000, 1), (None, 1_000_000_000), (10**30, 10**30)],
+)
+def test_rrule_06_a_rule_that_can_be_built_reads_back_from_its_text(
+    count: int | None, interval: int
+) -> None:
+    dtstart = datetime(2026, 1, 5, 9)
+    rule = Rule(Frequency.DAILY, interval=interval, count=count, dtstart=dtstart)
+    assert Rule.parse(rule.to_text(), dtstart=dtstart) == rule

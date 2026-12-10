@@ -43,7 +43,7 @@ class VTimezone:
 
 
 def parse_utc_offset(text: str, line: int | None = None) -> timedelta:
-    match = _UTC_OFFSET.fullmatch(text.strip())
+    match = _UTC_OFFSET.fullmatch(text.strip(" "))
     if match is None:
         raise RuleValidationError("TZC-04", f"line {line}: {text!r} is not a UTC-OFFSET value")
     sign, hours, minutes, seconds = match.groups()

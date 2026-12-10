@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from recurkit.calendar_math import shifted
+from recurkit.calendar_math import ascii_upper, shifted
 from recurkit.errors import ICalParseError, RuleValidationError
 
 _DURATION = re.compile(
@@ -80,7 +80,7 @@ def _time_seconds(text: str, source: str, line: int | None) -> int:
 
 
 def parse_duration(text: str, line: int | None = None) -> Duration:
-    match = _DURATION.fullmatch(text.strip().upper())
+    match = _DURATION.fullmatch(ascii_upper(text.strip(" ")))
     if match is None:
         raise ICalParseError(f"invalid DURATION value {text!r}", line=line)
     time_part = match.group("dtime") or match.group("time")

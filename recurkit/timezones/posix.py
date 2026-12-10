@@ -102,7 +102,7 @@ class PosixZone:
 
 
 def parse_posix_tz(name: str, text: str) -> PosixZone:
-    match = _POSIX.fullmatch(text.strip())
+    match = _POSIX.fullmatch(text.strip(" "))
     if match is None:
         raise TimeZoneError(f"malformed POSIX TZ string {text!r}", tzid=name)
     standard = -parse_posix_time(match["std_off"], _OFFSET_HOURS)
