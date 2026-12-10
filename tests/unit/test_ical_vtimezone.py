@@ -8,6 +8,7 @@ from recurkit.expand import occurrences
 from recurkit.ical import (
     ObservanceKind,
     VTimezone,
+    format_vtimezone,
     parse_components,
     parse_utc_offset,
     parse_vtimezone,
@@ -154,3 +155,24 @@ def test_tzc_01_calendar_keeps_zones_by_unique_tzid() -> None:
     assert calendar.timezone("Europe/Kyiv") is None
     with pytest.raises(ICalParseError, match="share TZID America/New_York"):
         parse_ics(HEADER + NEW_YORK + NEW_YORK + "END:VCALENDAR\n")
+
+
+def test_tzc_06_tzname_is_text_and_reads_back_unchanged() -> None:
+    zone = _zone(NEW_YORK.replace("TZNAME:EST", "TZNAME:Eastern\\, standard"))
+    assert [o.name for o in zone.observances] == ["EDT", "Eastern, standard"]
+    again = _zone("\n".join(format_vtimezone(zone)) + "\n")
+    assert [o.name for o in again.observances] == ["EDT", "Eastern, standard"]
+
+
+def test_tzc_06_tzid_is_text_and_reads_back_unchanged() -> None:
+    zone = _zone(NEW_YORK.replace("TZID:America/New_York", "TZID:Office\\\\East"))
+    assert zone.tzid == "Office\\East"
+    assert _zone("\n".join(format_vtimezone(zone)) + "\n").tzid == "Office\\East"
+
+
+@pytest.mark.parametrize("tzid", ["Office\\, East", "Office\\;East", "Office:East"])
+def test_ical_10_a_tzid_that_cannot_stand_in_a_parameter_is_rejected(tzid: str) -> None:
+    text = NEW_YORK.replace("TZID:America/New_York", f"TZID:{tzid}")
+    with pytest.raises(ICalParseError) as rejected:
+        _zone(text)
+    assert rejected.value.line == 2

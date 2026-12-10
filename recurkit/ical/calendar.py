@@ -48,7 +48,7 @@ def _check_header(calendar: Component) -> str:
         raise RuleValidationError(
             "ICAL-08", f"VERSION on line {version.line} is {version.value!r}, expected 2.0"
         )
-    return prodid.value
+    return prodid.text()
 
 
 def _event(component: Component, provider: TimeZoneProvider) -> Event:

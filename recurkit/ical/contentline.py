@@ -9,6 +9,9 @@ from recurkit.errors import ICalParseError
 _NAME = re.compile(r"[A-Za-z0-9-]+")
 _SAFE_CHAR = re.compile(r'[^";:,\x00-\x08\x0a-\x1f\x7f]*')
 _QSAFE_CHAR = re.compile(r'[^"\x00-\x08\x0a-\x1f\x7f]*')
+CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+NOT_PARAMTEXT = re.compile(r'[";:,\x00-\x08\x0a-\x1f\x7f]')
+TEXT_PROPERTIES = frozenset({"PRODID", "SUMMARY", "TZID", "TZNAME", "UID"})
 
 
 @dataclass(frozen=True)
@@ -25,6 +28,17 @@ class ContentLine:
         if len(values) != 1:
             raise ICalParseError(f"parameter {name} must have one value", line=self.line)
         return values[0]
+
+    def text(self) -> str:
+        if self.name not in TEXT_PROPERTIES:
+            raise ValueError(f"{self.name} is not a TEXT property")
+        return unescape_text(self.value, self.line)
+
+    def zone_id(self) -> str | None:
+        value = self.param("TZID")
+        if value is not None:
+            check_zone_id(value, self.line)
+        return value
 
 
 def unfold(text: str) -> Iterator[tuple[int, str]]:
@@ -105,10 +119,18 @@ def parse_content_lines(text: str) -> list[ContentLine]:
     return [parse_content_line(logical, number) for number, logical in unfold(text)]
 
 
-def unescape_text(value: str) -> str:
+def check_zone_id(value: str, line: int | None = None) -> None:
+    found = NOT_PARAMTEXT.search(value)
+    if found is not None:
+        raise ICalParseError(f"TZID {value!r} cannot contain {found.group()!r}", line=line)
+
+
+def unescape_text(value: str, line: int | None = None) -> str:
     result: list[str] = []
     chars = iter(value)
     for char in chars:
+        if CONTROL.match(char):
+            raise ICalParseError(f"control character {char!r} in TEXT value", line=line)
         if char != "\\":
             result.append(char)
             continue
@@ -118,7 +140,7 @@ def unescape_text(value: str) -> str:
         elif escaped in ("\\", ";", ","):
             result.append(escaped)
         else:
-            raise ICalParseError(f"invalid escape sequence \\{escaped} in TEXT value")
+            raise ICalParseError(f"invalid escape sequence \\{escaped} in TEXT value", line=line)
     return "".join(result)
 
 

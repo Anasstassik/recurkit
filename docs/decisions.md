@@ -403,3 +403,21 @@ together with D-23. Tests:
 `test_range_under_overridden_instances_is_written_from_the_first_free_one`,
 `test_ser_06_split_keeps_a_range_hidden_under_a_single_change`,
 `test_instances_come_in_start_order_when_a_range_moves_one_past_another`.
+
+## D-34. One table of TEXT properties
+
+`recurkit.ical.contentline.TEXT_PROPERTIES` lists the properties of value type
+TEXT that RecurKit reads and writes: SUMMARY, UID, TZNAME, PRODID and the TZID
+of a VTIMEZONE. The parser reads each of them through `ContentLine.text()`,
+which unescapes `\\`, `\;`, `\,` and `\n` and puts the line number on every
+error; the writer writes each through `format_text_line`, which escapes them.
+Both refuse a name that is not in the table, so a TEXT value cannot be read
+raw on one side and escaped on the other (ICAL-03). A line break (CR LF, LF
+or a lone CR) is written as `\n`; any other control character except HTAB is
+an error on both sides (ICAL-10). A TZID is also written as a parameter of
+DTSTART, RDATE, EXDATE and RECURRENCE-ID, where RFC 5545 3.2.19 allows only
+paramtext, so a TZID with a control character, `"`, `;`, `:` or `,` is
+rejected when it is read (in VTIMEZONE or in a parameter) and when it is
+written. Tests: `test_ical_03_uid_summary_and_prodid_read_back_as_written`,
+`test_tzc_06_tzname_is_text_and_reads_back_unchanged`,
+`test_ical_10_errors_in_text_values_carry_their_line`.

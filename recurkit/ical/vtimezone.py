@@ -8,7 +8,7 @@ from enum import Enum
 from recurkit import calendar_math as cm
 from recurkit.errors import ICalParseError, RecurKitError, RuleValidationError, TimeZoneError
 from recurkit.ical.components import Component
-from recurkit.ical.contentline import ContentLine, split_values
+from recurkit.ical.contentline import ContentLine, check_zone_id, split_values
 from recurkit.ical.recurrence import parse_date_value
 from recurkit.rule import Rule, parse_rrule, validate
 from recurkit.timezones.posix import PosixDate, PosixZone
@@ -109,13 +109,15 @@ def _observance(component: Component) -> Observance:
                 _local(rd, text) for rd in component.all("RDATE") for text in split_values(rd.value)
             )
         ),
-        name=name[0].value if name else None,
+        name=name[0].text() if name else None,
         line=component.line,
     )
 
 
 def parse_vtimezone(component: Component) -> VTimezone:
-    tzid = component.required("TZID").value.strip()
+    tzid_line = component.required("TZID")
+    tzid = tzid_line.text().strip()
+    check_zone_id(tzid, tzid_line.line)
     if not tzid:
         raise RuleValidationError("TZC-01", f"VTIMEZONE on line {component.line} has an empty TZID")
     observances = [c for c in component.children if c.name in ("STANDARD", "DAYLIGHT")]

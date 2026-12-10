@@ -1,6 +1,6 @@
 import pytest
 
-from recurkit import ICalParseError
+from recurkit import ICalParseError, parse_ics
 from recurkit.ical import parse_recurrence
 
 HEAD = "DTSTART:20260105T090000\nRRULE:FREQ=WEEKLY;COUNT=3\n"
@@ -50,3 +50,26 @@ def test_dtstart_and_rrule_are_required_without_a_line() -> None:
     with pytest.raises(ICalParseError) as missing_rule:
         parse_recurrence("DTSTART:20260105T090000")
     assert (missing_rule.value.line, str(missing_rule.value)) == (None, "RRULE is required")
+
+
+def _calendar(*lines: str) -> str:
+    head = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:x", "BEGIN:VEVENT"]
+    return "\n".join([*head, *lines, "END:VEVENT", "END:VCALENDAR", ""])
+
+
+@pytest.mark.parametrize(
+    ("lines", "line", "message"),
+    [
+        (["UID:a", "DTSTART:20260105T090000", "SUMMARY:Room 4\\:12"], 7, "invalid escape sequence"),
+        (["UID:a", "DTSTART:20260105T090000", "SUMMARY:bell\x07"], 7, "control character"),
+        (["UID:b\\x", "DTSTART:20260105T090000"], 5, "invalid escape sequence"),
+        (["UID:a", 'DTSTART;TZID="Office,East":20260105T090000'], 6, "cannot contain ','"),
+    ],
+    ids=["bad-escape", "control-character", "bad-escape-in-uid", "tzid-not-paramtext"],
+)
+def test_ical_10_errors_in_text_values_carry_their_line(
+    lines: list[str], line: int, message: str
+) -> None:
+    with pytest.raises(ICalParseError, match=message) as bad:
+        parse_ics(_calendar(*lines))
+    assert bad.value.line == line

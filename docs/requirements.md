@@ -78,6 +78,7 @@ The RFC contradicts itself about times in a DST gap. See D-05 in `docs/decisions
 - ICAL-01: A long line is folded with a line break plus one space or tab. Unfolding removes both.
 - ICAL-02: A content line is `name;params:value`. A parameter value with `;`, `:` or `,` is quoted.
 - ICAL-03: In TEXT values `\\`, `\;`, `\,` and `\n` are escapes.
+- ICAL-10: TEXT values (SUMMARY, UID, TZNAME, PRODID, TZID) MUST NOT contain control characters other than HTAB (3.3.11); a line break is written as `\n`. A TZID used as a parameter MUST be paramtext: no control characters, `"`, `;`, `:` or `,` (3.2.19).
 
 ## ICAL: components (3.4, 3.6)
 

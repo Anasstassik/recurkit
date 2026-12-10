@@ -3,8 +3,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from datetime import UTC, date, datetime
 
+from recurkit.errors import RuleValidationError
 from recurkit.expand import Occurrence
 from recurkit.ical.calendar import Calendar
+from recurkit.ical.contentline import CONTROL, NOT_PARAMTEXT, TEXT_PROPERTIES
 from recurkit.ical.event import Event, Transparency
 from recurkit.ical.values import Duration, format_duration
 from recurkit.ical.vtimezone import Observance, VTimezone, format_utc_offset
@@ -39,6 +41,9 @@ def _param_value(value: str) -> str:
 
 
 def format_content_line(name: str, value: str, params: Mapping[str, str] | None = None) -> str:
+    zone = (params or {}).get("TZID")
+    if zone is not None and NOT_PARAMTEXT.search(zone):
+        raise RuleValidationError("ICAL-10", f"TZID {zone!r} cannot be written as a parameter")
     head = name.upper() + "".join(
         f";{key.upper()}={_param_value(param)}" for key, param in (params or {}).items()
     )
@@ -100,13 +105,17 @@ def _join(lines: Iterable[str]) -> str:
 
 
 def escape_text(value: str) -> str:
-    return (
-        value.replace("\\", "\\\\")
-        .replace(";", "\\;")
-        .replace(",", "\\,")
-        .replace("\r\n", "\n")
-        .replace("\n", "\\n")
-    )
+    lines = value.replace("\r\n", "\n").replace("\r", "\n")
+    found = CONTROL.search(lines.replace("\n", ""))
+    if found is not None:
+        raise RuleValidationError("ICAL-10", f"TEXT cannot contain {found.group()!r}")
+    return lines.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def format_text_line(name: str, value: str) -> str:
+    if name.upper() not in TEXT_PROPERTIES:
+        raise ValueError(f"{name} is not a TEXT property")
+    return format_content_line(name, escape_text(value))
 
 
 def _moment_line(
@@ -124,9 +133,9 @@ def _moment_line(
 
 
 def format_event(event: Event) -> list[str]:
-    lines = ["BEGIN:VEVENT", format_content_line("UID", event.uid)]
+    lines = ["BEGIN:VEVENT", format_text_line("UID", event.uid)]
     if event.summary:
-        lines.append(format_content_line("SUMMARY", escape_text(event.summary)))
+        lines.append(format_text_line("SUMMARY", event.summary))
     if event.recurrence_id is not None:
         scope = {"RANGE": "THISANDFUTURE"} if event.this_and_future else None
         lines.append(_moment_line("RECURRENCE-ID", event, event.recurrence_id, scope))
@@ -169,12 +178,12 @@ def format_observance(observance: Observance) -> list[str]:
     lines.append(format_content_line("TZOFFSETFROM", format_utc_offset(observance.offset_from)))
     lines.append(format_content_line("TZOFFSETTO", format_utc_offset(observance.offset_to)))
     if observance.name is not None:
-        lines.append(format_content_line("TZNAME", escape_text(observance.name)))
+        lines.append(format_text_line("TZNAME", observance.name))
     return [*lines, f"END:{kind}"]
 
 
 def format_vtimezone(zone: VTimezone) -> list[str]:
-    lines = ["BEGIN:VTIMEZONE", format_content_line("TZID", zone.tzid)]
+    lines = ["BEGIN:VTIMEZONE", format_text_line("TZID", zone.tzid)]
     for observance in zone.observances:
         lines += format_observance(observance)
     return [*lines, "END:VTIMEZONE"]
@@ -183,7 +192,7 @@ def format_vtimezone(zone: VTimezone) -> list[str]:
 def format_calendar(calendar: Calendar | Iterable[Event], prodid: str = PRODID) -> str:
     if isinstance(calendar, Calendar) and calendar.prodids:
         prodid = calendar.prodids[0]
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", format_content_line("PRODID", prodid)]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", format_text_line("PRODID", prodid)]
     if isinstance(calendar, Calendar):
         for zone in calendar.timezones:
             lines += format_vtimezone(zone)

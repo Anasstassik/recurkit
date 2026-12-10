@@ -2,8 +2,9 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
-from recurkit import RecurrenceSet, Rule, parse_ics
+from recurkit import RecurrenceSet, Rule, RuleValidationError, parse_ics
 from recurkit.ical import (
+    Event,
     escape_text,
     fold,
     format_calendar,
@@ -256,3 +257,42 @@ def test_event_with_a_dtstart_in_a_gap_is_written_back_with_the_same_starts() ->
     assert "DTSTART;TZID=America/New_York:20250309T023000\r\n" in written
     (again,) = parse_ics(written)
     assert list(again.starts()) == list(event.starts())
+
+
+HOUR = timedelta(hours=1)
+TEXTS = ["plain", "a;b,c", "back\\slash", "two\nlines", "planning@t\nSTATUS:CANCELLED"]
+
+
+@pytest.mark.parametrize("text", TEXTS)
+def test_ical_03_uid_summary_and_prodid_read_back_as_written(text: str) -> None:
+    event = Event(uid=text, start=datetime(2026, 1, 5, 9), length=HOUR, summary=text)
+    calendar = parse_ics(format_calendar([event], prodid=text))
+    (again,) = calendar
+    assert (again.uid, again.summary, again.status) == (text, text, None)
+    assert calendar.prodids == (text,)
+
+
+def test_ical_10_a_lone_carriage_return_is_written_as_a_line_break() -> None:
+    event = Event(uid="a", start=datetime(2026, 1, 5, 9), length=HOUR, summary="one\rtwo\r\nthree")
+    (again,) = parse_ics(format_calendar([event]))
+    assert again.summary == "one\ntwo\nthree"
+
+
+@pytest.mark.parametrize("text", ["nul\x00", "bell\x07", "escape\x1b", "delete\x7f"])
+def test_ical_10_other_control_characters_are_not_written(text: str) -> None:
+    with pytest.raises(RuleValidationError, match=r"ICAL-10"):
+        format_calendar([Event(uid="a", start=datetime(2026, 1, 5, 9), length=HOUR, summary=text)])
+    with pytest.raises(RuleValidationError, match=r"ICAL-10"):
+        format_calendar([Event(uid=text, start=datetime(2026, 1, 5, 9), length=HOUR)])
+
+
+def test_ical_10_a_tab_stays_in_text() -> None:
+    event = Event(uid="a", start=datetime(2026, 1, 5, 9), length=HOUR, summary="a\tb")
+    (again,) = parse_ics(format_calendar([event]))
+    assert again.summary == "a\tb"
+
+
+@pytest.mark.parametrize("tzid", ["Office,East", "Office;East", "Office:East", 'Office"East'])
+def test_ical_10_a_tzid_that_is_not_paramtext_is_not_written(tzid: str) -> None:
+    with pytest.raises(RuleValidationError, match=r"ICAL-10"):
+        format_content_line("DTSTART", "20260105T090000", {"TZID": tzid})

@@ -35,7 +35,7 @@ def parse_date_value(text: str, line: ContentLine) -> DateValue:
         raise ICalParseError(f"{line.name}: {exc}", line=line.line) from None
     if (kind == "DATE") != (not isinstance(value, datetime)):
         raise ICalParseError(f"{line.name}: {text!r} is not a {kind} value", line=line.line)
-    tzid = line.param("TZID")
+    tzid = line.zone_id()
     if tzid is not None:
         if not isinstance(value, datetime):
             raise RuleValidationError("DT-04", f"{line.name}: TZID must not be applied to a DATE")

@@ -53,7 +53,7 @@ def bounded_sets(draw: st.DrawFn) -> RecurrenceSet:
     rdates = [v.replace(tzinfo=zone) for v in draw(explicit_datetimes(dtstart, 300))]
     exdates = [v.replace(tzinfo=zone) for v in draw(explicit_datetimes(dtstart, 300))]
     window = RecurrenceSet(rule, provider=FAKE).between(start, start + HORIZON)
-    generated = list(islice(window, 20))
+    generated = moments(islice(window, 20))
     if generated:
         exdates += draw(st.lists(st.sampled_from(generated), max_size=3))
     return RecurrenceSet(rule, rdates=rdates, exdates=exdates, provider=FAKE)

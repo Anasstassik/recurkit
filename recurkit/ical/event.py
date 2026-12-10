@@ -8,7 +8,7 @@ from enum import Enum
 from recurkit.errors import ICalParseError, RuleValidationError
 from recurkit.expand import Occurrence
 from recurkit.ical.components import Component
-from recurkit.ical.contentline import ContentLine, unescape_text
+from recurkit.ical.contentline import ContentLine
 from recurkit.ical.recurrence import DateCollector, DateValue, build_recurrence, parse_date_value
 from recurkit.ical.values import Duration, parse_duration
 from recurkit.recurrence_set import RecurrenceSet, merge_unique, unique_sorted
@@ -225,10 +225,10 @@ def parse_event(component: Component, *, provider: TimeZoneProvider | None = Non
     summary = component.first("SUMMARY")
     recurrence_id, this_and_future = _recurrence_id(component, zones)
     return Event(
-        uid=uid.value,
+        uid=uid.text(),
         start=start,
         length=_length(component, dtstart, start, zones),
-        summary=unescape_text(summary.value) if summary is not None else "",
+        summary=summary.text() if summary is not None else "",
         transparency=_enum(component, "TRANSP", Transparency) or Transparency.OPAQUE,
         status=_enum(component, "STATUS", EventStatus),
         recurrence=build_recurrence(component.properties, dtstart, zones),

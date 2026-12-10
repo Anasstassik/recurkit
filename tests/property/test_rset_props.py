@@ -10,7 +10,7 @@ from recurkit.expand import Occurrence, occurrences
 from recurkit.recurrence_set import ValueKind
 from recurkit.timezones import FakeProvider
 from tests.strategies import FAKE_ZONES, dtstarts, explicit_datetimes, rule_texts
-from tests.values import moment
+from tests.values import moment, moments
 
 FAKE = FakeProvider()
 any_rule = st.sampled_from(("DAILY", "WEEKLY", "MONTHLY", "YEARLY")).flatmap(
@@ -23,7 +23,7 @@ HORIZON = timedelta(days=200)
 def floating_sets(draw: st.DrawFn) -> tuple[Rule, list[datetime], list[datetime]]:
     dtstart = draw(dtstarts)
     rule = Rule.parse(draw(any_rule), dtstart=dtstart)
-    generated = list(islice(occurrences(rule, until=dtstart + HORIZON), 30))
+    generated = moments(islice(occurrences(rule, until=dtstart + HORIZON), 30))
     rdates, exdates = draw(explicit_datetimes(dtstart)), draw(explicit_datetimes(dtstart))
     if generated:
         rdates += draw(st.lists(st.sampled_from(generated), max_size=3))
