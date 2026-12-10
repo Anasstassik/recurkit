@@ -113,3 +113,50 @@ def test_expand_reports_a_file_that_is_not_utf_8(tmp_path: Path) -> None:
     assert (code, out) == (1, "")
     assert err.startswith("recurkit: error: cannot read")
     assert str(legacy) in err and "UTF-8" in err
+
+
+def _calendar(tmp_path: Path, *events: tuple[str, ...]) -> str:
+    body = "".join(
+        "BEGIN:VEVENT\n" + "".join(line + "\n" for line in lines) + "END:VEVENT\n"
+        for lines in events
+    )
+    path = tmp_path / "calendar.ics"
+    path.write_text(f"BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:x\n{body}END:VCALENDAR\n", "utf-8")
+    return str(path)
+
+
+def test_expand_lists_rows_in_the_order_of_their_instants_across_a_dst_fold(
+    tmp_path: Path,
+) -> None:
+    path = _calendar(
+        tmp_path,
+        ("UID:a", "DTSTART:20261101T053000Z", "SUMMARY:first pass"),
+        ("UID:b", "DTSTART:20261101T061000Z", "SUMMARY:second pass"),
+    )
+    _, out, _ = _run(
+        "expand", path, "--from", "2026-11-01", "--to", "2026-11-01", "--tz", "America/New_York"
+    )
+    assert out.splitlines() == [
+        "2026-11-01 01:30-01:30  first pass",
+        "2026-11-01 01:10-01:10  second pass",
+    ]
+
+
+def test_expand_keeps_an_override_that_is_not_cancelled_in_a_cancelled_series(
+    tmp_path: Path,
+) -> None:
+    master = ("UID:a", "DTSTART:20260105T090000Z", "DURATION:PT1H", "RRULE:FREQ=DAILY;COUNT=3")
+    path = _calendar(
+        tmp_path,
+        (*master, "STATUS:CANCELLED", "SUMMARY:standup"),
+        (
+            "UID:a",
+            "RECURRENCE-ID:20260106T090000Z",
+            "DTSTART:20260106T100000Z",
+            "DURATION:PT1H",
+            "SUMMARY:moved",
+        ),
+        ("UID:a", "RECURRENCE-ID:20260107T090000Z", "DTSTART:20260107T090000Z", "STATUS:CANCELLED"),
+    )
+    _, out, _ = _run("expand", path, "--from", "2026-01-01", "--to", "2026-01-10")
+    assert out == "2026-01-06 10:00-11:00  moved\n"

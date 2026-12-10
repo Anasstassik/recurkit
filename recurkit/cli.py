@@ -116,6 +116,15 @@ class _Window:
         found = series.instance(date.max)
         return [found] if found is not None and not found.cancelled else []
 
+    def instant(self, value: Occurrence) -> datetime:
+        wall = value if isinstance(value, datetime) else self.wall(value)
+        if wall.tzinfo is None and self.tz is not None:
+            try:
+                wall = self.provider.localize(self.tz, wall)
+            except RecurKitError:
+                return wall
+        return wall if wall.tzinfo is None else wall.astimezone(UTC).replace(tzinfo=None)
+
     def local(self, value: datetime) -> datetime:
         if value.tzinfo is None:
             return value
@@ -155,20 +164,23 @@ def _expand(args: argparse.Namespace, out: TextIO) -> int:
     if args.tz is not None:
         provider.check_zone(args.tz)
     window = _Window(args.first, args.last, args.tz, provider)
-    rows: list[str] = []
+    rows: list[tuple[datetime, str]] = []
+
+    def add(start: Occurrence, end: Occurrence, summary: str) -> None:
+        rows.append((window.instant(start), f"{_when(window, start, end)}  {summary}"))
+
     for path in args.files:
         for event in _read(path, provider):
             low, high = window.bounds(event)
-            if event.is_override:
-                if not event.cancelled and low <= event.start < high:
-                    rows.append(f"{_when(window, event.start, event.end)}  {event.summary}")
-                continue
-            if event.cancelled:
+            if event.is_override or event.cancelled:
+                for single in (event,) if event.is_override else event.overrides:
+                    if not single.cancelled and low <= single.start < high:
+                        add(single.start, single.end, single.summary)
                 continue
             series = Series.from_event(event)
             for item in [*series.between(low, high), *window.last_day(series)]:
-                rows.append(f"{_when(window, item.start, item.end)}  {item.summary}")
-    for row in sorted(rows):
+                add(item.start, item.end, item.summary)
+    for _, row in sorted(rows):
         print(row, file=out)
     return 0
 

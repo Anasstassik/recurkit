@@ -6,13 +6,13 @@ from datetime import UTC, datetime, time, timedelta, timezone
 from enum import Enum
 
 from recurkit.calendar_math import ascii_upper, shifted
-from recurkit.errors import ICalParseError, QueryError, RuleValidationError
+from recurkit.errors import BoundKindError, ICalParseError, QueryError, RuleValidationError
 from recurkit.expand import Occurrence
 from recurkit.ical.components import Component
 from recurkit.ical.contentline import ContentLine
 from recurkit.ical.recurrence import DateCollector, DateValue, build_recurrence, parse_date_value
 from recurkit.ical.values import Duration, parse_duration
-from recurkit.recurrence_set import RecurrenceSet, merge_unique, unique_sorted
+from recurkit.recurrence_set import RecurrenceSet, ValueKind, merge_unique, unique_sorted
 from recurkit.timezones import TimeZoneProvider, ZoneInfoProvider
 
 _ONE_DAY = Duration(days=1)
@@ -47,6 +47,11 @@ class Event:
     recurrence_id: Occurrence | None = None
     this_and_future: bool = False
     overrides: tuple[Event, ...] = field(default=(), compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "rdates", tuple(unique_sorted(self.rdates)))
+        if self.this_and_future and self.recurrence_id is None:
+            raise RuleValidationError("RID-02", "RANGE=THISANDFUTURE needs a RECURRENCE-ID")
 
     @property
     def all_day(self) -> bool:
@@ -100,6 +105,8 @@ class Event:
             ) from None
 
     def end_for(self, start: Occurrence) -> Occurrence:
+        if not ValueKind.of(self.start, self.tzid).accepts(start):
+            raise BoundKindError(f"start {start!r} is not the same kind of value as DTSTART")
         if not isinstance(start, datetime):
             if isinstance(self.length, Duration):
                 return self.length.add_to_local(start)
@@ -166,9 +173,10 @@ def _length(
     if end_line is not None and duration_line is not None:
         raise RuleValidationError("EVT-02", "DTEND and DURATION must not both be present")
     if end_line is not None:
-        end_value = parse_date_value(end_line.value, end_line)
-        _check_end(end_value, dtstart, end_line)
-        length = _place(end_value.value, end_value, provider) - start
+        with end_line.located():
+            end_value = parse_date_value(end_line.value, end_line)
+            _check_end(end_value, dtstart, end_line)
+            length = _place(end_value.value, end_value, provider) - start
         if length <= timedelta(0):
             raise RuleValidationError(
                 "EVT-03", f"DTEND on line {end_line.line} is not after DTSTART"
@@ -204,9 +212,10 @@ def _recurrence_id(
     line = component.first("RECURRENCE-ID")
     if line is None:
         return None, False
-    value = parse_date_value(line.value, line)
-    if value.tzid is not None:
-        provider.check_zone(value.tzid)
+    with line.located():
+        value = parse_date_value(line.value, line)
+        if value.tzid is not None:
+            provider.check_zone(value.tzid)
     scope = line.param("RANGE")
     if scope is not None and ascii_upper(scope) != "THISANDFUTURE":
         raise RuleValidationError(

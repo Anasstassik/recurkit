@@ -205,3 +205,22 @@ def test_dt_05_a_range_override_that_moves_past_year_9999_is_a_validation_error(
     assert [item.start for item in window] == [date(9999, 12, 25), date(9999, 12, 26)]
     with pytest.raises(RuleValidationError, match=r"DT-05"):
         list(series.instances())
+
+
+def test_an_event_keeps_its_rdates_in_order() -> None:
+    event = Event(
+        uid="a",
+        start=date(2026, 5, 18),
+        length=timedelta(days=1),
+        rdates=(date(2026, 6, 10), date(2026, 6, 1)),
+    )
+    assert list(event.starts()) == [date(2026, 5, 18), date(2026, 6, 1), date(2026, 6, 10)]
+    series = Series.from_event(event)
+    found = [i.start for i in series.between(date(2026, 5, 25), date(2026, 6, 5))]
+    assert found == [date(2026, 6, 1)]
+
+
+def test_rid_02_a_range_needs_a_recurrence_id() -> None:
+    with pytest.raises(RuleValidationError) as caught:
+        Event(uid="a", start=date(2026, 5, 18), length=timedelta(days=1), this_and_future=True)
+    assert caught.value.requirement_id == "RID-02"

@@ -77,11 +77,12 @@ def _local(line: ContentLine, text: str) -> datetime:
 
 
 def _rule(line: ContentLine, start: datetime, offset_from: timedelta) -> Rule:
-    parts = parse_rrule(line.value, dtstart=start)
-    until = parts.until
-    if isinstance(until, datetime) and until.tzinfo is not None:
-        parts = replace(parts, until=(until + offset_from).replace(tzinfo=None))
-    return validate(parts)
+    with line.located():
+        parts = parse_rrule(line.value, dtstart=start)
+        until = parts.until
+        if isinstance(until, datetime) and until.tzinfo is not None:
+            parts = replace(parts, until=(until + offset_from).replace(tzinfo=None))
+        return validate(parts)
 
 
 def _offset(component: Component, name: str) -> timedelta:

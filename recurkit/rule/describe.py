@@ -156,9 +156,12 @@ def describe(rule: Rule) -> str:
     parts = [_period_phrase(rule), *_limits(rule)]
     if rule.freq.rank < Frequency.DAILY.rank and isinstance(rule.dtstart, datetime):
         parts.extend(_clock_parts(rule))
-        parts.append(f"from {rule.dtstart:%H:%M}")
+        parts.append(
+            f"from {rule.dtstart:%H:%M:%S}" if rule.dtstart.second else f"from {rule.dtstart:%H:%M}"
+        )
     elif isinstance(rule.dtstart, datetime):
-        times = [_clock(t, bool(rule.by_second)) for t in rule.times_of_day()]
+        seconds = bool(rule.by_second) or any(t.second for t in rule.times_of_day())
+        times = [_clock(t, seconds) for t in rule.times_of_day()]
         parts.append("at " + join_words(times))
     if rule.wkst is not Weekday.MO and (rule.freq is Frequency.WEEKLY or rule.by_week_no):
         parts.append(f"with weeks starting on {WEEKDAY_NAMES[rule.wkst]}")

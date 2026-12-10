@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from recurkit.calendar_math import ascii_upper
-from recurkit.errors import ICalParseError, RecurKitError, RuleValidationError
+from recurkit.errors import ICalParseError, RuleValidationError
 from recurkit.expand import Occurrence
 from recurkit.ical.contentline import ContentLine, parse_content_lines, split_values
 from recurkit.recurrence_set import RecurrenceSet
@@ -85,8 +85,9 @@ class DateCollector:
         result = []
         for line in lines:
             if line.name == name:
-                for text in split_values(line.value):
-                    result.append(self.convert(parse_date_value(text, line), line))
+                with line.located():
+                    for text in split_values(line.value):
+                        result.append(self.convert(parse_date_value(text, line), line))
         return result
 
 
@@ -96,11 +97,8 @@ def build_recurrence(
     rule_line = _single(lines, "RRULE")
     if rule_line is None:
         return None
-    try:
+    with rule_line.located():
         rule = Rule.parse(rule_line.value, dtstart=dtstart.value, tzid=dtstart.tzid)
-    except RecurKitError as exc:
-        exc.add_note(f"in RRULE on line {rule_line.line}")
-        raise
     collector = DateCollector(dtstart, provider)
     return RecurrenceSet(
         rule,

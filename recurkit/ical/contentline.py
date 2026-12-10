@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from recurkit.errors import ICalParseError
+from recurkit.errors import ICalParseError, RecurKitError
 
 _NAME = re.compile(r"[A-Za-z0-9-]+")
 _SAFE_CHAR = re.compile(r'[^";:,\x00-\x08\x0a-\x1f\x7f]*')
@@ -34,6 +35,15 @@ class ContentLine:
             raise ValueError(f"{self.name} is not a TEXT property")
         return unescape_text(self.value, self.line)
 
+    @contextmanager
+    def located(self) -> Iterator[None]:
+        try:
+            yield
+        except RecurKitError as exc:
+            if not isinstance(exc, ICalParseError) or exc.line is None:
+                exc.add_note(f"in {self.name} on line {self.line}")
+            raise
+
     def zone_id(self) -> str | None:
         value = self.param("TZID")
         if value is not None:
@@ -42,6 +52,8 @@ class ContentLine:
 
 
 def unfold(text: str) -> Iterator[tuple[int, str]]:
+    if not isinstance(text, str):
+        raise TypeError("iCalendar text must be a string")
     current: list[str] = []
     start = 0
     for number, raw in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):

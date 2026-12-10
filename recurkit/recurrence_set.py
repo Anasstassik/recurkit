@@ -81,6 +81,8 @@ class RecurrenceSet:
                 raise RuleValidationError(
                     "RSET-04", f"{value!r} is not the same kind of value as DTSTART {dtstart!r}"
                 )
+            if isinstance(value, datetime) and value.microsecond:
+                raise RuleValidationError("DT-06", f"{value!r} has a fraction of a second")
         self._until = self._until_instant()
         self.local_rule = self._local_rule()
         self.rdates = tuple(unique_sorted(self._place(v) for v in explicit[0]))

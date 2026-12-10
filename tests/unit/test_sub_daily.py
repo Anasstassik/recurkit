@@ -90,7 +90,7 @@ def test_utc_and_zoned_sub_daily_series() -> None:
 def test_sub_daily_rules_are_described() -> None:
     rule = Rule.parse("FREQ=MINUTELY;INTERVAL=20;BYHOUR=9,10", dtstart=datetime(2026, 1, 5, 9))
     assert describe(rule) == "every 20 minutes in hours 9 and 10 from 09:00"
-    assert describe(Rule.parse("FREQ=HOURLY", dtstart=START)) == "hourly from 09:07"
+    assert describe(Rule.parse("FREQ=HOURLY", dtstart=START)) == "hourly from 09:07:03"
 
 
 def test_utc_sub_daily_series_skips_the_days_that_byday_excludes() -> None:

@@ -44,6 +44,9 @@ def _check_dtstart(rule: RuleParts) -> Iterator[RuleValidationError]:
             yield RuleValidationError("DT-02", "TZID must not be applied to a UTC DTSTART")
     elif dtstart is not None and not isinstance(dtstart, datetime) and rule.tzid is not None:
         yield RuleValidationError("DT-04", "TZID must not be applied to a DATE value")
+    for name, value in (("DTSTART", dtstart), ("UNTIL", rule.until)):
+        if isinstance(value, datetime) and value.microsecond:
+            yield RuleValidationError("DT-06", f"{name} {value!r} has a fraction of a second")
 
 
 def _check_interval(rule: RuleParts) -> Iterator[RuleValidationError]:

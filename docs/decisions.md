@@ -38,6 +38,12 @@ The RFC contradicts itself: 3.3.10 says rule instances in a gap MUST be ignored,
 - DTSTART: in a gap it is shifted (02:30 -> 03:30) and counted; in a fold it is the first occurrence.
 - RDATE / EXDATE: in a gap it is shifted; in a fold it is the first occurrence.
 
+BYSETPOS picks its positions from the values of a period before the gap filter
+drops a value, so `FREQ=DAILY;BYHOUR=1,2,3;BYMINUTE=30;BYSETPOS=2` gives no
+value on the day the clocks go forward from 02:00: position 2 is 02:30, which
+does not exist. The positions are a property of the rule; the zone only
+decides which of the chosen wall times exist.
+
 EXDATE is compared as a UTC instant, so it can be in any zone. A UTC UNTIL of a
 zoned rule is converted to wall-clock time by `recurrence_set`.
 
@@ -252,8 +258,12 @@ the series zone, so a 10:00 → 11:30 change stays at 11:30 after a DST change
 (SER-08). Length, SUMMARY, STATUS and TRANSP come from the override, so a
 cancelled THISANDFUTURE override ends the series. The latest such override at
 or before an instance applies, and a single override of that instance wins
-over it. A window query widens its search by the largest shift, so an instance
-moved into the window from outside is found. Instances come in order of their
+over it. A window query widens its search in wall time by the largest shift
+and then filters by instant (D-23 used to widen the instants, which missed an
+instance moved into the window across the end of summer time), so an instance
+moved into the window from outside is found. A THISANDFUTURE override whose
+RECURRENCE-ID is not an instance adds no instance and moves nothing: unlike a
+single override (D-14), it only changes instances that exist. Instances come in order of their
 start, as D-14 says, also when a shift moves one past the next: the listing
 reads ahead by the largest shift (plus a day for a change of UTC offset) and
 stays lazy. `load_series(calendar)` builds one
@@ -287,7 +297,7 @@ the plan computes once, with a modular inverse, which period indexes in the
 cycle hit an allowed time, and jumps straight to the next one. A rule whose
 INTERVAL never reaches an allowed time (`FREQ=SECONDLY;INTERVAL=2;BYSECOND=1`
 from an even second), or whose BYSETPOS is beyond the number of values in a
-period (`FREQ=SECONDLY;BYSETPOS=2`), has no values and costs no work at all.
+period (`FREQ=SECONDLY;BYSECOND=0;BYSETPOS=2`), has no values and costs no work at all.
 A rule that matches one day a week costs about one period per day, and
 `FREQ=SECONDLY;BYSECOND=0` costs one period per value, not sixty.
 Like the other frequencies, a zoned rule is expanded in local wall-clock time,
@@ -405,7 +415,7 @@ offsets of `PosixProvider`, and that both equal zoneinfo in 2008-2037.
 
 A BYSETPOS position is applied to the values of one period, so a position
 larger than the most values a period can hold never matches. Before this
-change such a rule (for example `FREQ=DAILY;BYSETPOS=2`, or
+change such a rule (for example `FREQ=DAILY;BYHOUR=9;BYSETPOS=2`, or
 `FREQ=WEEKLY;BYDAY=MO;BYSETPOS=2`) was empty but still expanded every period
 up to year 9999 when `after` or iteration looked for its next value, about
 14 seconds per query. `ExpansionPlan.set_pos_reachable` bounds the values of
@@ -565,3 +575,60 @@ multiplied into a `timedelta`, which gives the same values: only DTSTART.
 A time part out of range names its field: hour over 23, minute over 59, or
 second over 59. Only second 60 is reported as an unsupported leap second
 (RRULE-27).
+
+## D-39. Errors in a file name the line they come from
+
+An error raised while one content line of a file is read names that line, so
+a person can find it in an editor. `ICalParseError` carries the line itself;
+every other `RecurKitError` raised while a line is read (an unknown TZID in
+RDATE, EXDATE, DTEND or RECURRENCE-ID, a DTEND of another value type, an
+invalid RRULE of an event or of a VTIMEZONE observance) gets the note
+`in RDATE on line 8` before the note of its component, through
+`ContentLine.located()`. `parse_ics` and `parse_recurrence` refuse text that is
+not a `str` with a plain `TypeError`, like `Rule.parse` (D-36). `Event.end_for`
+accepts only a start of the kind of DTSTART (`ValueKind.accepts`) and raises
+`BoundKindError` otherwise; it used to return a naive end for a naive start of
+a UTC event. Tests: `test_tz_04_an_unknown_tzid_in_any_value_names_its_line`,
+`test_an_invalid_rule_of_an_observance_names_the_requirement_and_its_line`,
+`test_the_end_of_a_start_of_another_kind_is_a_bound_kind_error`.
+
+## D-40. Conventions the early final feedback asked to write down
+
+- **Windows.** `RecurrenceSet.between` and `expand.between` include both ends
+  and take `inclusive=False` to exclude them; `after` and `before` exclude
+  their bound unless `inclusive=True`. `Series.between` and
+  `Event.starts_between` are half-open, `[low, high)`, because they list
+  instances for a calendar view where the next day starts where the last one
+  ends; `recurkit expand --to D` is the half-open window up to the day after
+  D, and `--to 9999-12-31` reaches the last moment of the calendar (D-18).
+- **Order of `recurkit expand`.** Rows are listed in the order of their
+  instants, so in a DST fold 01:30 EDT (05:30 UTC) comes before 01:10 EST
+  (06:10 UTC). A floating or all-day row is placed as if it were in `--tz`.
+- **Cancelled master.** STATUS belongs to the component it is written in
+  (RFC 5545 3.8.1.11), and an override is a component of its own (3.8.4.4).
+  A cancelled master cancels the instances of its rule and RDATEs, but an
+  override that is not cancelled is still listed by `recurkit expand`.
+- **Split points.** `split` cuts the rule, so it needs an instance of the rule;
+  an RDATE value is an instance of the series (`Series.is_instance`) that can
+  be cancelled or moved, but it is not a split point, and splitting there is a
+  `SeriesError`.
+- **TZID without VTIMEZONE.** RFC 5545 3.6.5 asks for a VTIMEZONE for each
+  TZID. `format_calendar` writes the VTIMEZONEs of a parsed file and those
+  an event took from its file (D-35); a TZID that came from the provider
+  (an IANA name such as `Europe/Kyiv`) is written without one, as most
+  producers do, and reads back through zoneinfo (D-30).
+- **Whole seconds.** A DATE-TIME has no fraction of a second (3.3.5), so a
+  DTSTART, UNTIL, RDATE or EXDATE with microseconds is a `RuleValidationError`
+  [DT-06]; before this, `FREQ=DAILY;COUNT=2` from 09:00:00.5 gave the second
+  and third day, because the truncated first value counted as earlier than
+  DTSTART. `describe()` names the seconds of DTSTART when they are not zero.
+- **Event invariants.** `Event` sorts its RDATEs when it is built, so `starts()`
+  and `Series.between` do not depend on the order a caller passed them, and a
+  THISANDFUTURE flag without a RECURRENCE-ID is a `RuleValidationError`
+  [RID-02].
+
+Tests: `test_dt_06_a_value_with_a_fraction_of_a_second_is_rejected`,
+`test_describe_names_the_seconds_of_dtstart_when_there_are_any`,
+`test_an_event_keeps_its_rdates_in_order`,
+`test_expand_lists_rows_in_the_order_of_their_instants_across_a_dst_fold`,
+`test_expand_keeps_an_override_that_is_not_cancelled_in_a_cancelled_series`.

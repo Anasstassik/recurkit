@@ -44,6 +44,7 @@ A rule that breaks a requirement raises `RuleValidationError` with its ID.
 - DT-03: A UTC offset in the value (e.g. `19980119T230000-0800`) MUST NOT be used.
 - DT-04: TZID MUST NOT be used with DATE values.
 - DT-05: A DATE or DATE-TIME has a four-digit year (3.3.4, 3.3.5), so every value lies in the years 1 to 9999; an end, a duration or a shift that would leave them is a `RuleValidationError` [DT-05].
+- DT-06: The time of a DATE-TIME is hour, minute and second (3.3.5, 3.3.12), so a DTSTART, UNTIL, RDATE or EXDATE with a fraction of a second is a `RuleValidationError` [DT-06].
 
 ## RULE: the rule model of RecurKit
 

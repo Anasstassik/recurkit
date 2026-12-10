@@ -1,6 +1,8 @@
 import io
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -23,7 +25,8 @@ from recurkit import (
 from recurkit import expand as ex
 from recurkit.cli import main
 from recurkit.ical import Duration, format_content_line, format_utc_offset
-from recurkit.rule import parse_rrule
+from recurkit.rule import parse_rrule, validate
+from recurkit.series import split
 from recurkit.timezones import FakeProvider
 
 FAKE = FakeProvider()
@@ -327,3 +330,167 @@ def test_only_a_wrong_python_type_is_a_plain_type_error() -> None:
     with pytest.raises(TypeError) as caught:
         Rule.parse(42, dtstart=START)  # type: ignore[arg-type]
     assert not isinstance(caught.value, RecurKitError)
+
+
+KYIV_EVENT = ("DTSTART;TZID=Europe/Kyiv:20260105T090000", "RRULE:FREQ=DAILY;COUNT=3")
+
+
+@pytest.mark.parametrize(
+    ("lines", "name"),
+    [
+        ((*KYIV_EVENT, "RDATE;TZID=Mars/Base:20260110T090000"), "RDATE"),
+        ((*KYIV_EVENT, "EXDATE;TZID=Mars/Base:20260106T090000"), "EXDATE"),
+        ((KYIV_EVENT[0], "DTEND;TZID=Mars/Base:20260105T100000"), "DTEND"),
+    ],
+)
+def test_tz_04_an_unknown_tzid_in_any_value_names_its_line(
+    lines: tuple[str, ...], name: str
+) -> None:
+    with pytest.raises(TimeZoneError) as caught:
+        parse_ics(_event(*lines))
+    assert caught.value.tzid == "Mars/Base"
+    assert caught.value.__notes__ == [f"in {name} on line {len(lines) + 5}", "in VEVENT on line 4"]
+
+
+@pytest.mark.parametrize(
+    ("lines", "message"),
+    [
+        (("DTSTART:20260105T090000Z", "DTEND:2026-01-05"), "DTEND: not a DATE or DATE-TIME"),
+        (("DTSTART:20260105T090000Z", "DURATION:1H"), "invalid DURATION value '1H'"),
+        (("DTSTART:20260105T090000Z", "SUMMARY:a\\qb"), "invalid escape sequence"),
+        (("DTSTART:20260105T090000Z", "RECURRENCE-ID:2026"), "RECURRENCE-ID: not a DATE"),
+        (("DTSTART:20260105T090000Z", "DTSTART:20260106T090000Z"), "DTSTART must appear only once"),
+        (("DTSTART:20260105T090000Z", "DTEND:20260105T100000Z", "DTEND:20260105T110000Z"), "DTEND"),
+        (("DTSTART:20260105T090000Z", "DURATION:PT1H", "DURATION:PT2H"), "DURATION must appear"),
+    ],
+    ids=["dtend", "duration", "text", "recurrence-id", "two-dtstart", "two-dtend", "two-duration"],
+)
+def test_malformed_and_repeated_event_lines_are_ical_errors_with_their_line(
+    lines: tuple[str, ...], message: str
+) -> None:
+    with pytest.raises(ICalParseError, match=message) as caught:
+        parse_ics(_event(*lines))
+    assert caught.value.line == len(lines) + 5
+
+
+def _vtimezone(*lines: str) -> str:
+    body = "".join(line + "\n" for line in lines)
+    return (
+        "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:x\nBEGIN:VTIMEZONE\nTZID:Z\nBEGIN:STANDARD\n"
+        f"{body}END:STANDARD\nEND:VTIMEZONE\nEND:VCALENDAR\n"
+    )
+
+
+OBSERVANCE = ("TZOFFSETFROM:+0300", "TZOFFSETTO:+0200")
+
+
+def test_an_invalid_rule_of_an_observance_names_the_requirement_and_its_line() -> None:
+    text = _vtimezone("DTSTART:19701025T030000", *OBSERVANCE, "RRULE:FREQ=YEARLY;BYMONTH=13")
+    with pytest.raises(RuleValidationError) as caught:
+        parse_ics(text)
+    assert caught.value.requirement_id == "RRULE-06"
+    assert caught.value.__notes__ == ["in RRULE on line 10", "in VTIMEZONE Z on line 4"]
+
+
+@pytest.mark.parametrize(
+    ("lines", "message", "line"),
+    [
+        (OBSERVANCE, "STANDARD has no DTSTART", 6),
+        (("DTSTART:19701025T030000", *OBSERVANCE, "RDATE:1971"), "RDATE: not a DATE", 10),
+    ],
+)
+def test_an_observance_without_dtstart_or_with_a_bad_rdate_is_an_ical_error(
+    lines: tuple[str, ...], message: str, line: int
+) -> None:
+    with pytest.raises(ICalParseError, match=message) as caught:
+        parse_ics(_vtimezone(*lines))
+    assert caught.value.line == line
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: list(ex.between(FLOATING.rule, AWARE, AWARE + timedelta(days=3))),
+        lambda: ex.after(FLOATING.rule, AWARE),
+        lambda: ex.before(FLOATING.rule, AWARE),
+        lambda: list(ex.between(UTC_SET.rule, NAIVE, NAIVE + timedelta(days=3))),
+        lambda: ex.before(UTC_SET.rule, NAIVE),
+    ],
+)
+def test_expand_queries_reject_a_bound_of_another_kind(call: Callable[[], object]) -> None:
+    with pytest.raises(BoundKindError):
+        call()
+
+
+@pytest.mark.parametrize("start", [date(2026, 1, 6), datetime(2026, 1, 6, 9)])
+def test_the_end_of_a_start_of_another_kind_is_a_bound_kind_error(start: date) -> None:
+    master = _series().master
+    with pytest.raises(BoundKindError, match="not the same kind of value as DTSTART"):
+        master.end_for(start)
+    (floating,) = parse_ics(_event("DTSTART:20260105T090000", "DURATION:PT15M"))
+    with pytest.raises(BoundKindError):
+        floating.end_for(AWARE)
+
+
+def _unchanged_after(series: Series, edit: Callable[[], object]) -> None:
+    before = (list(series.instances(include_cancelled=True)), series.changes())
+    with pytest.raises(SeriesError):
+        edit()
+    assert (list(series.instances(include_cancelled=True)), series.changes()) == before
+
+
+@pytest.mark.parametrize("at", [datetime(2026, 1, 7, 9), date(2026, 1, 7)])
+def test_split_at_a_value_of_another_kind_is_a_series_error_and_changes_nothing(at: date) -> None:
+    series = _series()
+    _unchanged_after(series, lambda: split(series, at, uid="b"))
+
+
+def test_split_at_another_offset_means_the_same_instant() -> None:
+    at = datetime(2026, 1, 7, 11, tzinfo=timezone(timedelta(hours=2)))
+    head, tail = split(_series(), at, uid="b")
+    assert tail.master.start == datetime(2026, 1, 7, 9, tzinfo=UTC)
+    assert [i.start for i in head.instances()][-1] == datetime(2026, 1, 6, 9, tzinfo=UTC)
+
+
+def test_editing_an_instance_removed_by_exdate_is_a_series_error_and_changes_nothing() -> None:
+    lines = ("DTSTART:20260105T090000Z", "DURATION:PT15M", "RRULE:FREQ=DAILY;COUNT=5")
+    (master,) = parse_ics(_event(*lines, "EXDATE:20260106T090000Z"))
+    series = Series.from_event(master)
+    removed = datetime(2026, 1, 6, 9, tzinfo=UTC)
+    for edit in (series.cancel, series.restore, series.override):
+        _unchanged_after(series, partial(edit, removed))
+
+
+@pytest.mark.parametrize("text", [42, b"BEGIN:VCALENDAR", None])
+def test_ical_text_that_is_not_a_string_is_a_plain_type_error(text: object) -> None:
+    for parse in (parse_ics, parse_recurrence):
+        with pytest.raises(TypeError, match="iCalendar text must be a string") as caught:
+            parse(text)  # type: ignore[arg-type]
+        assert not isinstance(caught.value, RecurKitError)
+
+
+def test_cli_reports_a_directory_or_a_missing_file_without_a_traceback(tmp_path: Path) -> None:
+    for path in (tmp_path, tmp_path / "missing.ics"):
+        out, err = io.StringIO(), io.StringIO()
+        code = main(
+            ["expand", str(path), "--from", "2026-01-01", "--to", "2026-01-05"], out=out, err=err
+        )
+        assert code == 1
+        assert out.getvalue() == ""
+        assert err.getvalue().startswith(f"recurkit: error: cannot read {path}: ")
+        assert "Traceback" not in err.getvalue()
+
+
+def test_dt_06_a_value_with_a_fraction_of_a_second_is_rejected() -> None:
+    half = datetime(2026, 1, 1, 9, 0, 0, 500000)
+    whole = half.replace(microsecond=0)
+    calls: list[Callable[[], object]] = [
+        lambda: Rule.parse(DAILY, dtstart=half),
+        lambda: validate(replace(parse_rrule("FREQ=DAILY", dtstart=whole), until=half)),
+        lambda: RecurrenceSet(Rule.parse(DAILY, dtstart=whole), rdates=[half]),
+        lambda: RecurrenceSet(Rule.parse(DAILY, dtstart=whole), exdates=[half]),
+    ]
+    for call in calls:
+        with pytest.raises(RuleValidationError) as caught:
+            call()
+        assert caught.value.requirement_id == "DT-06"
