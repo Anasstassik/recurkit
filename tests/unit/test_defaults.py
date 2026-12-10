@@ -1,6 +1,6 @@
 from datetime import date, datetime, time
 
-from recurkit import Rule, Weekday
+from recurkit import Frequency, Rule, Weekday
 from recurkit.expand import plan_for
 from recurkit.expand.defaults import NthWeekday
 
@@ -40,3 +40,17 @@ def test_explicit_parts_are_not_overridden_and_are_normalized() -> None:
     assert plan.times == (time(10, 30),)
     assert plan.values_on(date(2026, 4, 1)) == [datetime(2026, 4, 1, 10, 30)]
     assert plan_for(Rule.parse("FREQ=DAILY", dtstart=date(2026, 1, 1))).times == ()
+
+
+def test_monthly_interval_reaches_a_month_exactly_when_its_cycle_passes_it() -> None:
+    for interval in range(1, 25):
+        for start_month in range(1, 13):
+            visited = {(start_month - 1 + k * interval) % 12 + 1 for k in range(12)}
+            for month in range(1, 13):
+                rule = Rule(
+                    Frequency.MONTHLY,
+                    interval=interval,
+                    by_month=(month,),
+                    dtstart=datetime(2026, start_month, 1, 9),
+                )
+                assert plan_for(rule).months_reachable() is (month in visited)

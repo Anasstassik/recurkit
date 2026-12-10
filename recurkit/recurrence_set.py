@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import heapq
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, time
@@ -13,9 +13,11 @@ from recurkit.expand import (
     ValidityCheck,
     can_jump,
     candidates,
+    effective_until,
     first_span,
     last_in_windows,
     last_value,
+    value_step,
 )
 from recurkit.rule.model import Rule
 from recurkit.timezones import TimeZoneProvider, ZoneInfoProvider
@@ -209,7 +211,8 @@ class RecurrenceSet:
         def window(low: Occurrence) -> Iterator[Occurrence]:
             return (v for v in self.between(low, bound) if self._below(v, bound, inclusive))
 
-        return last_in_windows(window, self._earliest(), bound, first_span(self.rule))
+        span, step = first_span(self.rule), value_step(self.rule)
+        return last_in_windows(window, self._earliest(), bound, span, self._latest(bound), step)
 
     @staticmethod
     def _below(value: Occurrence, bound: Occurrence, inclusive: bool) -> bool:
@@ -218,6 +221,12 @@ class RecurrenceSet:
     def _earliest(self) -> Occurrence:
         start = self._place(self.rule.require_dtstart())
         return min(start, self._explicit[0]) if self._explicit else start
+
+    def _latest(self, bound: Occurrence) -> Occurrence:
+        until = effective_until(self.local_rule)
+        top = bound if until is None else min(bound, self.coerce(until))
+        index = bisect_right(self._explicit, bound)
+        return max(top, self._explicit[index - 1]) if index else top
 
     def __repr__(self) -> str:
         zone = f", tzid={self.tzid!r}" if self.tzid else ""

@@ -17,6 +17,7 @@ from recurkit.expand.iterator import (
 )
 from recurkit.expand.periods import Period, first_step_ending_at_or_after, period_at
 from recurkit.expand.subdaily import is_sub_daily, sub_daily_plan, sub_daily_values
+from recurkit.expand.work import report_expanded_period
 from recurkit.rule.model import Frequency, Rule
 
 
@@ -30,17 +31,6 @@ def _months_of(period: Period) -> set[int]:
     return set(range(period.first.month, period.last.month + 1))
 
 
-def next_allowed_month_start(after_day: date, by_month: frozenset[int]) -> date | None:
-    year, month = after_day.year, after_day.month
-    for _ in range(cm.MONTHS_IN_YEAR):
-        if year == cm.MAX_YEAR and month == cm.MONTHS_IN_YEAR:
-            return None
-        year, month = cm.add_months(year, month, 1)
-        if month in by_month:
-            return date(year, month, 1)
-    return None
-
-
 def next_productive_step(plan: ExpansionPlan, step: int, limit: date | None = None) -> int | None:
     if not plan.by_month or plan.freq is Frequency.YEARLY:
         return step
@@ -49,7 +39,8 @@ def next_productive_step(plan: ExpansionPlan, step: int, limit: date | None = No
             return None
         if _months_of(period) & plan.by_month:
             return step
-        target = next_allowed_month_start(period.last, plan.by_month)
+        report_expanded_period()
+        target = cm.next_allowed_month_start(period.last, plan.by_month)
         if target is None:
             return None
         step = first_step_ending_at_or_after(plan, target)
@@ -87,7 +78,7 @@ def _day_values_from(
     plan = plan_for(rule)
     bound_day = bound.date() if isinstance(bound, datetime) else bound
     start_day = start.date() if isinstance(start, datetime) else start
-    if not plan.set_pos_reachable():
+    if not plan.reachable():
         return
     limits = limits_for(plan)
     step: int | None = first_step_ending_at_or_after(plan, max(start_day, plan.start))

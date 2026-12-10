@@ -53,6 +53,7 @@ def period_occurrences(
     report_expanded_period()
     days = expand_period(plan, period, limits)
     values = [value for day in days for value in plan.values_on(day)]
+    assert len(values) <= plan.values_per_period()
     return apply_set_pos(values, plan.by_set_pos)
 
 
@@ -68,7 +69,7 @@ def occurrences(
 
 def _day_values(plan: ExpansionPlan, bound: Occurrence | None) -> Iterator[Occurrence]:
     bound_day = _bound_day(bound) if bound is not None else None
-    if not plan.set_pos_reachable():
+    if not plan.reachable():
         return
     limits = limits_for(plan)
     for period in iter_periods(plan):

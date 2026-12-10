@@ -21,6 +21,7 @@ _DAYS_IN_100_YEARS = 36524
 _DAYS_IN_4_YEARS = 1461
 _DAYS_IN_COMMON_YEAR = 365
 
+
 def shifted[Day: date](value: Day, delta: timedelta) -> Day:
     try:
         return value + delta
@@ -330,3 +331,14 @@ def _week_start_ordinal(year: int, wkst: Weekday) -> int:
 
 def week_number(value: date, wkst: Weekday = Weekday.MO) -> tuple[int, int, int]:
     return WeekNumbering.for_year(value.year, wkst).of(value)
+
+
+def next_allowed_month_start(after_day: date, by_month: frozenset[int]) -> date | None:
+    year, month = after_day.year, after_day.month
+    for _ in range(MONTHS_IN_YEAR):
+        if year == MAX_YEAR and month == MONTHS_IN_YEAR:
+            return None
+        year, month = add_months(year, month, 1)
+        if month in by_month:
+            return date(year, month, 1)
+    return None

@@ -1,6 +1,6 @@
 import threading
 import tracemalloc
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from itertools import islice
 
@@ -79,10 +79,107 @@ def test_counter_sees_the_walk_from_dtstart_and_nests() -> None:
     assert outer.count == 14
 
 
-def test_h6_before_far_from_dtstart_expands_only_nearby_periods(periods: ExpandedPeriods) -> None:
+def test_before_far_from_dtstart_expands_only_nearby_periods(periods: ExpandedPeriods) -> None:
     rset = RecurrenceSet(Rule.parse("FREQ=DAILY", datetime(1900, 1, 1, 9)))
     assert rset.before(datetime(2026, 6, 15)) == datetime(2026, 6, 14, 9)
     assert periods.count <= 32
+
+
+@pytest.mark.parametrize("bound", [datetime(3000, 1, 1), datetime(9999, 12, 31)])
+def test_before_far_after_until_expands_only_periods_near_until(
+    periods: ExpandedPeriods, bound: datetime
+) -> None:
+    rule = Rule.parse("FREQ=DAILY;UNTIL=20260614T090000", datetime(1900, 1, 1, 9))
+    assert RecurrenceSet(rule).before(bound) == datetime(2026, 6, 14, 9)
+    assert periods.count <= 32
+    periods.count = 0
+    assert before(rule, bound) == datetime(2026, 6, 14, 9)
+    assert periods.count <= 32
+
+
+def test_set_before_far_after_until_reaches_a_later_rdate(periods: ExpandedPeriods) -> None:
+    rule = Rule.parse("FREQ=DAILY;UNTIL=20260614T090000", datetime(1900, 1, 1, 9))
+    rset = RecurrenceSet(rule, rdates=[datetime(2030, 1, 1, 9)])
+    assert rset.before(datetime(3000, 1, 1)) == datetime(2030, 1, 1, 9)
+    assert rset.before(datetime(2029, 1, 1)) == datetime(2026, 6, 14, 9)
+    assert periods.count <= 32
+
+
+def test_zoned_set_before_far_after_until(periods: ExpandedPeriods) -> None:
+    rule = Rule.parse(
+        "FREQ=DAILY;UNTIL=20260614T060000Z", datetime(1900, 1, 1, 9), "Fake/EasternEurope"
+    )
+    rset = RecurrenceSet(rule, provider=FakeProvider())
+    found = rset.before(datetime(3000, 1, 1, tzinfo=UTC))
+    assert isinstance(found, datetime)
+    assert found.astimezone(UTC) == datetime(2026, 6, 14, 6, tzinfo=UTC)
+    assert periods.count <= 34
+
+
+@pytest.mark.parametrize(
+    ("text", "bound", "last"),
+    [
+        ("FREQ=SECONDLY;BYMONTH=1", datetime(2026, 7, 1), datetime(2026, 1, 31, 23, 59, 59)),
+        ("FREQ=MINUTELY;BYMONTH=2,3", datetime(2026, 12, 31), datetime(2026, 3, 31, 23, 59)),
+        ("FREQ=HOURLY;BYMONTH=1,7;BYDAY=MO", datetime(2026, 6, 30), datetime(2026, 1, 26, 23)),
+    ],
+)
+def test_sub_daily_before_after_months_without_values_stays_within_budget(
+    periods: ExpandedPeriods, text: str, bound: datetime, last: datetime
+) -> None:
+    rule = Rule.parse(text, datetime(2026, 1, 1))
+    assert before(rule, bound) == last
+    assert periods.count <= 64
+    periods.count = 0
+    assert RecurrenceSet(rule).before(bound) == last
+    assert periods.count <= 64
+
+
+def test_periods_skipped_on_the_way_to_an_allowed_month_count_as_work(
+    periods: ExpandedPeriods,
+) -> None:
+    rule = Rule.parse("FREQ=DAILY;BYMONTH=6", datetime(2026, 1, 1, 9))
+    assert after(rule, datetime(2026, 1, 10)) == datetime(2026, 6, 1, 9)
+    assert periods.count == 2
+
+
+def test_monthly_interval_that_never_lands_on_by_month_gives_nothing_at_once(
+    periods: ExpandedPeriods,
+) -> None:
+    text = (
+        "FREQ=MONTHLY;INTERVAL=4;BYMONTH=5,10,12;BYHOUR=22;BYMINUTE=10,44,50,53;BYSECOND=16,21,32"
+    )
+    rule = Rule.parse(text, datetime(4, 3, 17, 13, 0, 24))
+    assert after(rule, datetime(4, 3, 17)) is None
+    assert before(rule, datetime(9999, 1, 1)) is None
+    assert list(RecurrenceSet(rule)) == []
+    assert periods.count == 0
+
+
+def _work(query: Callable[[], object]) -> int:
+    with count_expanded_periods() as counter:
+        query()
+    return counter.count
+
+
+@pytest.mark.parametrize(
+    ("text", "start", "last"),
+    [
+        ("FREQ=DAILY;UNTIL=20260614T090000", datetime(1900, 1, 1, 9), datetime(2026, 6, 14, 9)),
+        ("FREQ=SECONDLY;BYMONTH=1", datetime(2026, 1, 1), datetime(2026, 1, 31, 23, 59, 59)),
+        ("FREQ=WEEKLY;BYDAY=MO;BYMONTH=3", datetime(2000, 1, 3, 9), datetime(2026, 3, 30, 9)),
+        ("FREQ=HOURLY;INTERVAL=5;BYMONTH=2", datetime(2026, 1, 1), datetime(2026, 2, 28, 23)),
+    ],
+)
+def test_before_work_grows_slowly_when_the_distance_to_the_bound_doubles(
+    text: str, start: datetime, last: datetime
+) -> None:
+    rule = Rule.parse(text, start)
+    gap = timedelta(days=150)
+    single = _work(lambda: before(rule, last + gap))
+    double = _work(lambda: before(rule, last + 2 * gap))
+    assert before(rule, last + 2 * gap) == last
+    assert double <= single + 8
 
 
 @pytest.mark.parametrize(

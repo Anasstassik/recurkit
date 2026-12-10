@@ -2,9 +2,10 @@ from datetime import UTC, date, datetime, timedelta
 from itertools import islice
 
 import pytest
+from dateutil.rrule import rrulestr
 
 from recurkit import Frequency, RecurrenceSet, Rule, RuleValidationError, describe
-from recurkit.expand import after, before, between, count_expanded_periods, occurrences
+from recurkit.expand import after, before, between, count_expanded_periods, occurrences, subdaily
 from tests.values import moments
 
 START = datetime(2026, 1, 5, 9, 7, 3)
@@ -129,3 +130,38 @@ def test_utc_sub_daily_rule_stops_at_the_last_day_of_the_calendar() -> None:
         datetime(9999, 12, 31, 10, tzinfo=UTC),
         datetime(9999, 12, 31, 17, tzinfo=UTC),
     ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "FREQ=HOURLY;INTERVAL=5;BYMONTH=3",
+        "FREQ=MINUTELY;INTERVAL=7;BYMONTH=2,12",
+        "FREQ=SECONDLY;INTERVAL=11;BYMONTH=1",
+    ],
+)
+def test_sub_daily_values_after_months_without_values_keep_the_interval_phase(text: str) -> None:
+    start = datetime(2025, 10, 31, 22, 13, 5)
+    rule = Rule.parse(text, dtstart=start)
+    expected = list(islice(rrulestr(text, dtstart=start), 30))
+    assert list(islice(occurrences(rule), 30)) == expected
+    assert before(rule, expected[-1] + timedelta(days=200), inclusive=True) is not None
+    assert after(rule, start) == expected[0]
+
+
+def test_rrule_29_hourly_set_pos_counts_every_second_of_the_period() -> None:
+    rule = "FREQ=HOURLY;BYMINUTE=0;BYSECOND=0,30;BYSETPOS=2;COUNT=3"
+    assert _texts(rule, start=datetime(2026, 1, 5, 9)) == [
+        "01-05 09:00:30",
+        "01-05 10:00:30",
+        "01-05 11:00:30",
+    ]
+
+
+def test_a_sub_daily_period_with_more_values_than_its_bound_is_an_internal_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(subdaily, "_values_per_period", lambda freq, times: 1)
+    rule = Rule.parse("FREQ=HOURLY;BYMINUTE=0,30", dtstart=datetime(2026, 1, 5, 9))
+    with pytest.raises(AssertionError):
+        next(occurrences(rule))

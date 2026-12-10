@@ -1,11 +1,14 @@
 from datetime import date, datetime
+from itertools import islice
 
 import pytest
+from dateutil.rrule import rrulestr
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from recurkit import RecurrenceSet, Rule
 from recurkit.expand import after, count_expanded_periods, occurrences, plan_for
+from recurkit.expand.defaults import ExpansionPlan
 from recurkit.expand.expanders import expand_period
 from recurkit.expand.filters import limits_for
 from recurkit.expand.periods import period_at
@@ -58,6 +61,10 @@ def test_set_pos_result_is_sorted_without_duplicates() -> None:
         "FREQ=MONTHLY;BYDAY=MO;BYSETPOS=6",
         "FREQ=YEARLY;BYYEARDAY=1;BYSETPOS=2",
         "FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1,2;BYSETPOS=-25",
+        "FREQ=MONTHLY;BYDAY=1MO;BYSETPOS=2",
+        "FREQ=MONTHLY;BYDAY=1MO,-1FR;BYSETPOS=3",
+        "FREQ=YEARLY;BYDAY=20MO;BYSETPOS=-2",
+        "FREQ=YEARLY;BYMONTH=1,7;BYDAY=2TU;BYSETPOS=3",
     ],
 )
 def test_rrule_22_unreachable_positions_give_no_values_without_walking(text: str) -> None:
@@ -97,3 +104,40 @@ def test_rrule_22_rules_judged_unreachable_have_no_value_in_any_period(
         assert period is not None
         values = [v for day in expand_period(plan, period, limits) for v in plan.values_on(day)]
         assert apply_set_pos(values, plan.by_set_pos) == []
+
+
+def test_rrule_22_fifth_weekday_of_a_month_is_reachable() -> None:
+    rule = Rule.parse("FREQ=MONTHLY;BYDAY=FR;BYSETPOS=5;COUNT=3", dtstart=datetime(2026, 1, 1, 9))
+    assert list(RecurrenceSet(rule)) == [
+        datetime(2026, 1, 30, 9),
+        datetime(2026, 5, 29, 9),
+        datetime(2026, 7, 31, 9),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("FREQ=YEARLY;BYMONTH=1,7;BYDAY=2TU;BYSETPOS=2", [date(2026, 7, 14), date(2027, 7, 13)]),
+        ("FREQ=MONTHLY;BYDAY=1MO,3MO;BYSETPOS=2", [date(2026, 1, 19), date(2026, 2, 16)]),
+        ("FREQ=YEARLY;BYDAY=1MO,-1MO;BYSETPOS=-2", [date(2026, 1, 5), date(2027, 1, 4)]),
+    ],
+)
+def test_rrule_22_numbered_weekdays_count_once_per_month_or_year(
+    text: str, expected: list[date]
+) -> None:
+    dtstart = datetime(2026, 1, 1, 9)
+    rule = Rule.parse(text, dtstart=dtstart)
+    assert plan_for(rule).set_pos_reachable()
+    values = [v.date() for v in islice(occurrences(rule), 2) if isinstance(v, datetime)]
+    oracle = [v.date() for v in islice(rrulestr(text, dtstart=dtstart), 2)]
+    assert values == oracle == expected
+
+
+def test_a_period_with_more_values_than_its_bound_is_an_internal_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ExpansionPlan, "values_per_period", lambda self: 1)
+    rule = Rule.parse("FREQ=DAILY;BYHOUR=9,17", dtstart=datetime(2026, 1, 1, 9))
+    with pytest.raises(AssertionError):
+        next(occurrences(rule))

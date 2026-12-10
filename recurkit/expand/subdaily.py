@@ -7,6 +7,7 @@ from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from math import gcd
 
+from recurkit.calendar_math import next_allowed_month_start
 from recurkit.expand.filters import (
     DayFilter,
     OrdinalScope,
@@ -54,12 +55,14 @@ class SubDailyPlan:
     origin: datetime
     step: timedelta
     day_limits: tuple[DayFilter, ...]
+    months: frozenset[int]
     hours: frozenset[int]
     minutes: frozenset[int]
     seconds: frozenset[int]
     times: tuple[tuple[int, int], ...]
     by_set_pos: tuple[int, ...]
     cycle: TimeCycle | None
+    most: int
 
     def index_at(self, moment: datetime) -> int:
         return (moment - self.origin) // self.step
@@ -113,13 +116,16 @@ def _offset(origin: datetime, freq: Frequency) -> int:
     return seconds * DAY_UNITS[freq] // DAY_UNITS[Frequency.SECONDLY]
 
 
-def _set_pos_reachable(rule: Rule, times: tuple[tuple[int, int], ...]) -> bool:
-    per_period = 1
-    if rule.freq is Frequency.HOURLY:
-        per_period = len(times)
-    elif rule.freq is Frequency.MINUTELY:
-        per_period = len({second for _, second in times})
-    return not rule.by_set_pos or any(abs(pos) <= per_period for pos in rule.by_set_pos)
+def _values_per_period(freq: Frequency, times: tuple[tuple[int, int], ...]) -> int:
+    if freq is Frequency.HOURLY:
+        return len(times)
+    if freq is Frequency.MINUTELY:
+        return len({second for _, second in times})
+    return 1
+
+
+def _set_pos_reachable(rule: Rule, most: int) -> bool:
+    return not rule.by_set_pos or any(abs(pos) <= most for pos in rule.by_set_pos)
 
 
 def sub_daily_plan(rule: Rule) -> SubDailyPlan:
@@ -134,7 +140,8 @@ def sub_daily_plan(rule: Rule) -> SubDailyPlan:
     matches = _matching_units(rule.freq, hours, minutes, seconds)
     cycle = None
     times = tuple(sorted({(t.minute, t.second) for t in rule.times_of_day()}))
-    if not _set_pos_reachable(rule, times):
+    most = _values_per_period(rule.freq, times)
+    if not _set_pos_reachable(rule, most):
         cycle = TimeCycle(1, ())
     elif matches is not None:
         units = DAY_UNITS[rule.freq]
@@ -144,12 +151,14 @@ def sub_daily_plan(rule: Rule) -> SubDailyPlan:
         origin=origin,
         step=UNITS[rule.freq] * rule.interval,
         day_limits=_day_limits(rule),
+        months=frozenset(rule.by_month),
         hours=hours,
         minutes=minutes,
         seconds=seconds,
         times=times,
         by_set_pos=tuple(sorted(set(rule.by_set_pos))),
         cycle=cycle,
+        most=most,
     )
 
 
@@ -180,17 +189,26 @@ def sub_daily_values(
             return
         report_expanded_period()
         if not plan.day_matches(start.date()):
-            index = plan.next_index(max(index + 1, _first_index_on_next_day(plan, start)))
+            following = _next_day(plan, start.date())
+            if following is None:
+                return
+            index = plan.next_index(max(index + 1, _first_index_on(plan, following)))
             continue
-        yield from apply_set_pos(plan.values_in(start), plan.by_set_pos)
+        values = plan.values_in(start)
+        assert len(values) <= plan.most
+        yield from apply_set_pos(values, plan.by_set_pos)
         index = plan.next_index(index + 1)
 
 
-def _first_index_on_next_day(plan: SubDailyPlan, start: datetime) -> int:
-    if start.date() == date.max:
-        return plan.index_at(datetime.max.replace(tzinfo=start.tzinfo)) + 1
-    next_day = datetime.combine(start.date() + timedelta(days=1), time(), tzinfo=start.tzinfo)
-    return -((plan.origin - next_day) // plan.step)
+def _next_day(plan: SubDailyPlan, day: date) -> date | None:
+    if plan.months and day.month not in plan.months:
+        return next_allowed_month_start(day, plan.months)
+    return None if day == date.max else day + timedelta(days=1)
+
+
+def _first_index_on(plan: SubDailyPlan, day: date) -> int:
+    midnight = datetime.combine(day, time(), tzinfo=plan.origin.tzinfo)
+    return -((plan.origin - midnight) // plan.step)
 
 
 def _after(start: datetime, bound: date) -> bool:

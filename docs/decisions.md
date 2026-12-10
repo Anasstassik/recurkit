@@ -406,6 +406,21 @@ has values is not affected; a property test checks that every rule judged
 unreachable has no value in its first 60 periods. The defect was found by the
 window-query properties prepared for the next commit.
 
+The bound now also covers numbered weekdays: each `nTH` weekday adds at most
+one day to a month, and one day to a year, or one per month of BYMONTH when
+BYMONTH is given (RFC 5545 3.3.10 counts `1MO` inside the month then). So
+`FREQ=MONTHLY;BYDAY=1MO;BYSETPOS=2` is empty at once instead of walking about
+95 000 periods. A YEARLY rule with BYWEEKNO and a numbered weekday keeps only
+the length of the year as its bound. The bound comes from one method,
+`ExpansionPlan.values_per_period` (`_values_per_period` for sub-daily plans),
+and the code that expands a period checks with an `assert` that the period
+never holds more values than that bound. A bound that is too small therefore
+fails every test that expands such a period, instead of silently dropping
+values; a bound that is too large only costs time. The property
+`test_rrule_22_set_pos_picks_the_kth_value_of_every_period` (PP12) checks
+BYSETPOS up to one more than the most values a period can hold against a
+plain day-by-day predicate.
+
 ## D-33. A range override next to a single change of the same instance
 
 `Series` keeps single overrides and THISANDFUTURE overrides apart, so one
@@ -489,3 +504,26 @@ default DTSTART with `--tz` is a local time, so a UTC UNTIL is accepted
 (RRULE-10). Tests: `test_a_reversed_window_is_a_query_error_everywhere`,
 `test_bad_values_built_through_the_api_are_validation_errors`,
 `test_expand_reports_a_file_that_is_not_utf_8`.
+
+## D-37. Where `before()` starts and what the work counter sees
+
+`before()` widens windows backwards from its bound (D-26). Before this change
+the bound was taken as given, so a rule that ends long before it (for example
+`FREQ=DAILY;UNTIL=20260614T090000` from 1900 and `before(3000-01-01)`) widened
+until a window reached UNTIL and then walked every period of that window,
+46 186 periods for one call. Now the search starts at the latest value the
+query can have: UNTIL (RRULE-11) for a rule, and for a `RecurrenceSet` the
+later of UNTIL and the last explicit value at or before the bound. Each window
+is first asked only for its first value; for a sub-daily rule the window that
+holds a value is then halved until it is no wider than eight steps, so
+`FREQ=SECONDLY;BYMONTH=1` with `before(1 July)` no longer walks every second
+of January. The sub-daily walk also jumps from a day outside BYMONTH to the
+first day of the next allowed month, as the day-level walk already did.
+`next_productive_step` now reports every period it skips to
+`count_expanded_periods`; a period it keeps is counted once, when it is
+expanded. A MONTHLY rule whose INTERVAL never lands on a month of BYMONTH
+(the months it visits are those congruent to the DTSTART month modulo
+gcd(INTERVAL, 12)) is empty and stops at once, as a BYSETPOS that no period
+can reach does (D-32). Tests in `tests/perf/test_laziness.py` give absolute
+budgets for these queries and check that the work of `before()` grows only a
+little when the distance from the last value to the bound doubles.

@@ -3,11 +3,11 @@ from datetime import date, datetime
 import pytest
 
 from recurkit import Rule, Weekday
+from recurkit.calendar_math import next_allowed_month_start
 from recurkit.expand import after, between, candidates, occurrences, plan_for
 from recurkit.expand.defaults import NthWeekday
 from recurkit.expand.jump import (
     can_jump,
-    next_allowed_month_start,
     next_productive_step,
     occurrences_from,
 )

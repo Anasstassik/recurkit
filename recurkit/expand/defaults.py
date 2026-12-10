@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from math import gcd
 from typing import NamedTuple
 
-from recurkit.calendar_math import Weekday
+from recurkit.calendar_math import MONTHS_IN_YEAR, Weekday
 from recurkit.rule.model import Frequency, Rule, WeekdayNum
 
 _PERIOD_DAYS = {
@@ -49,17 +50,42 @@ class ExpansionPlan:
 
     def days_per_period(self) -> int:
         bounds = [_PERIOD_DAYS[self.freq]]
-        if self.weekdays and not self.nth_weekdays:
-            bounds.append(len(self.weekdays) * _WEEKDAY_REPEATS[self.freq])
+        by_day = self._by_day_days()
+        if by_day is not None:
+            bounds.append(by_day)
         if self.by_month_day and self.freq in _MONTH_DAY_REPEATS:
             bounds.append(len(self.by_month_day) * _MONTH_DAY_REPEATS[self.freq])
         if self.by_year_day and self.freq is Frequency.YEARLY:
             bounds.append(len(self.by_year_day))
         return min(bounds)
 
+    def _by_day_days(self) -> int | None:
+        if not self.has_by_day:
+            return None
+        plain = len(self.weekdays) * _WEEKDAY_REPEATS[self.freq]
+        if not self.nth_weekdays:
+            return plain
+        if self.freq is Frequency.MONTHLY:
+            return plain + len(self.nth_weekdays)
+        if self.freq is Frequency.YEARLY and not self.by_week_no:
+            return plain + len(self.nth_weekdays) * max(len(self.by_month), 1)
+        return None
+
+    def values_per_period(self) -> int:
+        return self.days_per_period() * max(len(self.times), 1)
+
     def set_pos_reachable(self) -> bool:
-        most = self.days_per_period() * max(len(self.times), 1)
+        most = self.values_per_period()
         return not self.by_set_pos or any(abs(pos) <= most for pos in self.by_set_pos)
+
+    def months_reachable(self) -> bool:
+        if self.freq is not Frequency.MONTHLY or not self.by_month:
+            return True
+        cycle = gcd(self.interval, MONTHS_IN_YEAR)
+        return any((month - self.start.month) % cycle == 0 for month in self.by_month)
+
+    def reachable(self) -> bool:
+        return self.set_pos_reachable() and self.months_reachable()
 
     def values_on(self, day: date) -> list[date | datetime]:
         if not self.times:

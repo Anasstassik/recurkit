@@ -100,20 +100,46 @@ def _back(bound: Occurrence, span: timedelta, earliest: Occurrence) -> Occurrenc
         return earliest
 
 
+def value_step(rule: Rule) -> timedelta | None:
+    return first_span(rule) if rule.freq in UNITS else None
+
+
 def last_in_windows(
     window: Callable[[Occurrence], Iterable[Occurrence]],
     earliest: Occurrence,
     bound: Occurrence,
     span: timedelta = _FIRST_SPAN,
+    latest: Occurrence | None = None,
+    step: timedelta | None = None,
 ) -> Occurrence | None:
     if bound < earliest:
         return None
+    top = bound if latest is None else min(bound, latest)
     while True:
-        low = _back(bound, span, earliest)
-        found = last_value(window(low))
-        if found is not None or low == earliest:
-            return found
+        low = _back(top, span, earliest)
+        found = next(iter(window(low)), None)
+        if found is not None:
+            return last_value(window(_narrowed(window, found, bound, step)))
+        if low == earliest:
+            return None
         span *= 2
+
+
+def _narrowed(
+    window: Callable[[Occurrence], Iterable[Occurrence]],
+    low: Occurrence,
+    high: Occurrence,
+    step: timedelta | None,
+) -> Occurrence:
+    if step is None or not isinstance(low, datetime) or not isinstance(high, datetime):
+        return low
+    while high - low > step:
+        middle = low + (high - low) / 2
+        if next(iter(window(middle)), None) is None:
+            high = middle
+        else:
+            low = middle
+    return low
 
 
 def before(
@@ -134,7 +160,8 @@ def before(
         return _until_bound(values, bound, inclusive)
 
     earliest = coerce_bound(rule, rule.require_dtstart())
-    return last_in_windows(window, earliest, bound, first_span(rule))
+    latest = effective_until(rule, until)
+    return last_in_windows(window, earliest, bound, first_span(rule), latest, value_step(rule))
 
 
 def _until_bound(
