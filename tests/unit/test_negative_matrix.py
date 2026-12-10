@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 
 from recurkit import (
+    BoundKindError,
     ICalParseError,
+    QueryError,
     RecurKitError,
     RecurrenceSet,
     Rule,
@@ -20,6 +22,8 @@ from recurkit import (
 )
 from recurkit import expand as ex
 from recurkit.cli import main
+from recurkit.ical import Duration, format_content_line, format_utc_offset
+from recurkit.rule import parse_rrule
 from recurkit.timezones import FakeProvider
 
 FAKE = FakeProvider()
@@ -56,8 +60,9 @@ def _series() -> Series:
 def test_queries_reject_a_bound_of_another_kind(
     rset: RecurrenceSet, bound: datetime, query: Query
 ) -> None:
-    with pytest.raises(TypeError, match="both be naive or both be aware"):
+    with pytest.raises(BoundKindError, match="both be naive or both be aware") as caught:
         query(rset, bound)
+    assert isinstance(caught.value, RecurKitError) and isinstance(caught.value, TypeError)
 
 
 @pytest.mark.parametrize("query", QUERIES)
@@ -84,9 +89,10 @@ def test_queries_accept_dates_naive_times_and_other_offsets_where_they_mean_one_
         ),
     ],
 )
-def test_a_reversed_window_is_a_value_error_everywhere(call: Callable[[], object]) -> None:
-    with pytest.raises(ValueError, match="end of the window is before its start"):
+def test_a_reversed_window_is_a_query_error_everywhere(call: Callable[[], object]) -> None:
+    with pytest.raises(QueryError, match="end of the window is before its start") as caught:
         call()
+    assert isinstance(caught.value, RecurKitError) and isinstance(caught.value, ValueError)
 
 
 def test_an_empty_window_is_allowed_and_inclusive_only_when_asked() -> None:
@@ -286,3 +292,38 @@ def test_cli_reports_library_errors_with_their_place_and_exit_code(tmp_path: Pat
     assert "in RRULE on line 7" in message
     assert str(broken) in message
     assert issubclass(RuleSyntaxError, RecurKitError)
+
+
+@pytest.mark.parametrize(
+    ("call", "requirement_id"),
+    [
+        (lambda: Duration(days=-1), "DUR-01"),
+        (lambda: Duration(weeks=1, days=1), "DUR-01"),
+        (lambda: Duration(seconds=60).add_to_local(date(2026, 1, 5)), "EVT-06"),
+        (lambda: format_utc_offset(timedelta(hours=24)), "TZC-04"),
+        (lambda: format_utc_offset(timedelta(milliseconds=1)), "TZC-04"),
+        (lambda: parse_rrule(DAILY).require_dtstart(), "RULE-01"),
+        (lambda: format_content_line("DTSTART", "x", {"VALUE": 'a"b'}), "ICAL-02"),
+    ],
+    ids=[
+        "negative-part",
+        "weeks-and-days",
+        "date-moved-by-seconds",
+        "offset-24h",
+        "offset-ms",
+        "no-dtstart",
+        "quote",
+    ],
+)
+def test_bad_values_built_through_the_api_are_validation_errors(
+    call: Callable[[], object], requirement_id: str
+) -> None:
+    with pytest.raises(RuleValidationError) as caught:
+        call()
+    assert caught.value.requirement_id == requirement_id
+
+
+def test_only_a_wrong_python_type_is_a_plain_type_error() -> None:
+    with pytest.raises(TypeError) as caught:
+        Rule.parse(42, dtstart=START)  # type: ignore[arg-type]
+    assert not isinstance(caught.value, RecurKitError)

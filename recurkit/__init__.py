@@ -1,6 +1,8 @@
 from recurkit.calendar_math import Weekday
 from recurkit.errors import (
+    BoundKindError,
     ICalParseError,
+    QueryError,
     RecurKitError,
     RuleSyntaxError,
     RuleValidationError,
@@ -16,12 +18,14 @@ from recurkit.timezones import FakeProvider, TimeZoneProvider, ZoneInfoProvider
 __version__ = "1.0.0"
 
 __all__ = [
+    "BoundKindError",
     "Calendar",
     "Event",
     "FakeProvider",
     "Frequency",
     "ICalParseError",
     "Instance",
+    "QueryError",
     "RecurKitError",
     "RecurrenceSet",
     "Rule",

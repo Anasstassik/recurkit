@@ -164,7 +164,21 @@ while its UTC instant lies in the same years: the provider never looks at a
 day outside them, and a local time that has no such instant (0001-01-01 00:30
 at UTC+2, or 9999-12-31 23:30 in New York) raises `TimeZoneError`, never
 `OverflowError` (Bug 4 of the midterm review). A query bound in UTC near either
-end works; a naive bound is a local time and follows the same rule.
+end works, up to `datetime.max` in UTC: a bound whose local time would leave the
+years stays an instant (`ZoneFrame.bound`) and the local search window is cut at
+`datetime.min`/`datetime.max`. A naive bound is a local time and follows the
+same rule. `ZoneInfoProvider` answers for an instant within a day of either end
+with the offset two days inside, as no zone changes its offset there, so a
+zoneinfo series reaches 9999-12-31 east of UTC and 0001-01-01 west of it.
+Every shift of a value goes through `calendar_math.shifted`, which reports
+leaving the years in one way: `RuleValidationError` [DT-05]. This covers the
+end of an event (an all-day instance on 9999-12-31 has no end, as its end would
+be 10000-01-01), a DURATION, a THISANDFUTURE shift and a zoned end whose local
+time is after 9999. `recurkit expand --to 9999-12-31` lists the last day.
+UTC-OFFSET hours stop at 23 (TZC-04), and POSIX TZ strings are checked field by
+field when read: offsets up to 24 hours, switch times up to 167 hours, `Mm.n.d`
+with 1 <= m <= 12, 1 <= n <= 5, 0 <= d <= 6, `Jn` with 1 <= n <= 365 and `n`
+with 0 <= n <= 365.
 
 ## D-19. The kind of an RDATE or EXDATE value
 
@@ -439,3 +453,23 @@ together is a `RuleValidationError` [TZC-01]. Tests:
 `test_ical_07_a_stream_of_two_calendars_reads_back_with_the_zone_of_each`,
 `test_tzc_06_events_are_written_with_the_vtimezones_they_use`,
 `test_a_series_in_a_zone_of_its_file_is_written_back_with_that_zone`.
+
+## D-36. Which errors leave a public operation
+
+Every error that comes from the data or from a query is a `RecurKitError`,
+as the README promises. A window that ends before it starts is a
+`QueryError`, which is also a `ValueError`; a bound of another kind than
+DTSTART is a `BoundKindError`, which is also a `TypeError`, so code that
+caught the plain types keeps working. A value type built through the API
+checks itself: `Duration` (DUR-01), a DATE moved by a time part (EVT-06),
+`format_utc_offset` (TZC-04), a parameter value with `"` (ICAL-02) and
+`require_dtstart` on `RuleParts` without DTSTART (RULE-01) raise
+`RuleValidationError`. The checks stand at the entry points, not in a catch-all
+around them: an argument of the wrong Python type (`Rule.parse(42, ...)`)
+stays a plain `TypeError`, and an `OverflowError` or `TypeError` from inside
+RecurKit is a bug that must stay visible. The CLI turns a file that is not
+UTF-8 (RFC 5545 3.1.4) into an error message with the file name, and its
+default DTSTART with `--tz` is a local time, so a UTC UNTIL is accepted
+(RRULE-10). Tests: `test_a_reversed_window_is_a_query_error_everywhere`,
+`test_bad_values_built_through_the_api_are_validation_errors`,
+`test_expand_reports_a_file_that_is_not_utf_8`.

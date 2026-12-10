@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime, time, timedelta
 
+from recurkit.errors import BoundKindError, QueryError
 from recurkit.expand.iterator import (
     Occurrence,
     ValidityCheck,
@@ -31,7 +32,7 @@ def coerce_bound(rule: Rule, bound: Occurrence) -> Occurrence:
     if not isinstance(bound, datetime):
         return datetime.combine(bound, time.min, tzinfo=dtstart.tzinfo)
     if (bound.tzinfo is None) != (dtstart.tzinfo is None):
-        raise TypeError("query bound and DTSTART must both be naive or both be aware")
+        raise BoundKindError()
     return bound
 
 
@@ -54,7 +55,7 @@ def between(
 ) -> Iterator[Occurrence]:
     low, high = coerce_bound(rule, start), coerce_bound(rule, end)
     if high < low:
-        raise ValueError("the end of the window is before its start")
+        raise QueryError("the end of the window is before its start")
     rule_bound = effective_until(rule, until)
     stop = high if rule_bound is None else min(rule_bound, high)
     return _window(candidates(rule, low, is_valid=is_valid, until=stop), low, high, inclusive)

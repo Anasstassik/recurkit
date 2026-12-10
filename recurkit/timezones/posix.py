@@ -21,18 +21,35 @@ _POSIX = re.compile(
     re.ASCII,
 )
 _DEFAULT_SWITCH_TIME = timedelta(hours=2)
+_OFFSET_HOURS = 24
+_SWITCH_HOURS = 167
 
 
-def parse_posix_time(text: str) -> timedelta:
+def parse_posix_time(text: str, hours: int = _SWITCH_HOURS) -> timedelta:
     sign = -1 if text.startswith("-") else 1
     parts = [int(part) for part in text.lstrip("+-").split(":")]
     parts += [0] * (3 - len(parts))
+    if parts[0] > hours or parts[1] > 59 or parts[2] > 59:
+        raise TimeZoneError(f"POSIX time {text!r} is outside -{hours}:59:59 to {hours}:59:59")
     return sign * timedelta(hours=parts[0], minutes=parts[1], seconds=parts[2])
 
 
 @dataclass(frozen=True)
 class PosixDate:
     text: str
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(_DATE, self.text, re.ASCII):
+            raise TimeZoneError(f"malformed POSIX date {self.text!r}")
+        if self.text.startswith("M"):
+            month, week, weekday = (int(part) for part in self.text[1:].split("."))
+            valid = 1 <= month <= 12 and 1 <= week <= 5 and weekday <= 6
+        elif self.text.startswith("J"):
+            valid = 1 <= int(self.text[1:]) <= 365
+        else:
+            valid = int(self.text) <= 365
+        if not valid:
+            raise TimeZoneError(f"POSIX date {self.text!r} is out of range")
 
     def in_year(self, year: int) -> date:
         if self.text.startswith("M"):
@@ -88,11 +105,13 @@ def parse_posix_tz(name: str, text: str) -> PosixZone:
     match = _POSIX.fullmatch(text.strip())
     if match is None:
         raise TimeZoneError(f"malformed POSIX TZ string {text!r}", tzid=name)
-    standard = -parse_posix_time(match["std_off"])
+    standard = -parse_posix_time(match["std_off"], _OFFSET_HOURS)
     if match["dst"] is None:
         return PosixZone(name, standard)
     daylight = (
-        -parse_posix_time(match["dst_off"]) if match["dst_off"] else standard + timedelta(hours=1)
+        -parse_posix_time(match["dst_off"], _OFFSET_HOURS)
+        if match["dst_off"]
+        else standard + timedelta(hours=1)
     )
     if match["start"] is None or match["end"] is None:
         raise TimeZoneError("daylight time needs start and end rules", tzid=name)

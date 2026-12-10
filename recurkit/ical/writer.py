@@ -37,7 +37,9 @@ def fold(line: str, width: int = LINE_OCTETS) -> str:
 
 def _param_value(value: str) -> str:
     if '"' in value:
-        raise ValueError(f"a parameter value cannot contain a double quote: {value!r}")
+        raise RuleValidationError(
+            "ICAL-02", f"a parameter value cannot contain a double quote: {value!r}"
+        )
     return f'"{value}"' if _QUOTE_IF & set(value) else value
 
 

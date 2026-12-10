@@ -79,3 +79,11 @@ def test_usage_errors_exit_with_code_2_and_version_is_printed(
         main(["--version"])
     assert caught.value.code == 0
     assert capsys.readouterr().out.strip() == f"recurkit {__version__}"
+
+
+def test_rrule_10_validate_takes_a_utc_until_with_tz_and_no_dtstart() -> None:
+    code, out, err = _run("validate", "FREQ=DAILY;UNTIL=20261231T000000Z", "--tz", "Europe/Kyiv")
+    assert (code, err) == (0, "")
+    assert out.splitlines()[0] == "valid: FREQ=DAILY;UNTIL=20261231T000000Z"
+    code, _, err = _run("validate", "FREQ=DAILY;UNTIL=20261231T000000", "--tz", "Europe/Kyiv")
+    assert code == 1 and "RRULE-10" in err

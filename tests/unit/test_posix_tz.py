@@ -43,10 +43,37 @@ def test_southern_and_negative_daylight_time() -> None:
     assert fake.classify("Dublin", datetime(2026, 10, 25, 1, 30)) is LocalTimeKind.FOLD
 
 
-@pytest.mark.parametrize(
-    "text", ["", "EET", "EET-2EEST,M3.5.0", "123", "EET-2EEST,M13.5.0,M10.5.0"]
-)
+@pytest.mark.parametrize("text", ["", "EET", "EET-2EEST,M3.5.0", "123"])
 def test_malformed_posix_strings(text: str) -> None:
-    with pytest.raises((TimeZoneError, ValueError)):
-        zone = parse_posix_tz("Bad", text)
-        zone.offset_at(datetime(2026, 6, 1, tzinfo=UTC))
+    with pytest.raises(TimeZoneError):
+        parse_posix_tz("Bad", text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "EET-2EEST,M13.5.0,M10.5.0",
+        "EET-2EEST,M0.5.0,M10.5.0",
+        "EET-2EEST,M3.0.0,M10.5.0",
+        "EET-2EEST,M3.6.0,M10.5.0",
+        "EET-2EEST,M3.5.7,M10.5.0",
+        "EET-2EEST,J0,J300",
+        "EET-2EEST,J366,J300",
+        "EET-2EEST,400,J300",
+        "XXX25",
+        "XXX-2:60",
+        "EET-2EEST-3:00:60,M3.5.0,M10.5.0",
+        "EET-2EEST,M3.5.0/168,M10.5.0",
+    ],
+)
+def test_out_of_range_posix_fields_are_rejected_when_read(text: str) -> None:
+    with pytest.raises(TimeZoneError):
+        parse_posix_tz("Bad", text)
+
+
+def test_posix_field_limits_are_accepted() -> None:
+    zone = parse_posix_tz("Edge", "XXX24YYY-24,J1/-167,365/167")
+    assert (zone.standard, zone.daylight) == (-timedelta(hours=24), timedelta(hours=24))
+    assert parse_posix_tz("Edge", "EET-2EEST,M12.5.6,M1.1.0").start == PosixDate("M12.5.6")
+    with pytest.raises(TimeZoneError):
+        PosixDate("M13.1.0")

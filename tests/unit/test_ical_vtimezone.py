@@ -113,7 +113,9 @@ def test_tzc_04_utc_offsets_are_read(text: str, offset: timedelta) -> None:
     assert parse_utc_offset(text) == offset
 
 
-@pytest.mark.parametrize("text", ["-0000", "-000000", "0500", "+5", "+0560", "+050060", "+05:00"])
+@pytest.mark.parametrize(
+    "text", ["-0000", "-000000", "0500", "+5", "+0560", "+050060", "+05:00", "+2400", "-9900"]
+)
 def test_tzc_04_malformed_utc_offsets_are_rejected(text: str) -> None:
     with pytest.raises(RuleValidationError) as caught:
         parse_utc_offset(text)

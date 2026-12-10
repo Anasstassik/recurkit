@@ -4,8 +4,9 @@ import heapq
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator
 from dataclasses import replace
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
+from recurkit.calendar_math import shifted
 from recurkit.errors import SeriesError
 from recurkit.expand import Occurrence
 from recurkit.ical import Event, EventStatus, Transparency
@@ -108,11 +109,11 @@ class Series:
     def _moved(self, value: Occurrence, change: Event) -> Occurrence:
         shift = self._shift(change)
         if not isinstance(value, datetime):
-            return value + timedelta(days=shift.days)
+            return shifted(value, timedelta(days=shift.days))
         zone, provider = self.master.tzid, self.master.provider
         if value.tzinfo is None or zone is None or provider is None:
-            return value + shift
-        return provider.localize(zone, self._wall(value) + shift)
+            return shifted(value, shift)
+        return provider.localize(zone, shifted(self._wall(value), shift))
 
     def _change_for(self, recurrence_id: Occurrence) -> Event | None:
         position = bisect_right(self._future_keys, sort_key(recurrence_id))
@@ -188,6 +189,8 @@ class Series:
         if not isinstance(value, datetime):
             zone = None if self.master.tzid is not None else start.tzinfo
             value = datetime.combine(value, time.min, tzinfo=zone)
+        if value.tzinfo is not None and self.master.tzid is not None:
+            return value.astimezone(UTC)
         return self.canonical(value, "bound")
 
     def _in_start_order(self, items: Iterator[Instance]) -> Iterator[Instance]:
@@ -231,13 +234,8 @@ class Series:
                 yield item
 
     def _search_window(self, low: Occurrence, high: Occurrence) -> tuple[Occurrence, Occurrence]:
-        zone, provider = self.master.tzid, self.master.provider
-        if not isinstance(low, datetime) or not isinstance(high, datetime) or not zone:
-            return _shifted(low, -self._reach), _shifted(high, self._reach)
-        assert provider is not None
-        reach = self._reach + _OFFSET_CHANGE
-        low_wall, high_wall = provider.to_local(zone, low), provider.to_local(zone, high)
-        return _shifted(low_wall, -reach), _shifted(high_wall, reach)
+        reach = self._reach + (_OFFSET_CHANGE if self.master.tzid else timedelta(0))
+        return _shifted(low, -reach), _shifted(high, reach)
 
     def _existing(self, recurrence_id: Occurrence) -> Instance:
         current = self.instance(recurrence_id)

@@ -37,6 +37,20 @@ class ICalParseError(RecurKitError, ValueError):
         super().__init__(message if line is None else f"line {line}: {message}")
 
 
+class QueryError(RecurKitError, ValueError):
+    def __init__(self, message: str):
+        self.message = message
+        super().__init__(message)
+
+
+class BoundKindError(RecurKitError, TypeError):
+    def __init__(
+        self, message: str = "query bound and DTSTART must both be naive or both be aware"
+    ):
+        self.message = message
+        super().__init__(message)
+
+
 class TimeZoneError(RecurKitError):
     def __init__(self, message: str, *, tzid: str | None = None):
         self.message = message

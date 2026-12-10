@@ -47,8 +47,10 @@ def parse_utc_offset(text: str, line: int | None = None) -> timedelta:
     if match is None:
         raise RuleValidationError("TZC-04", f"line {line}: {text!r} is not a UTC-OFFSET value")
     sign, hours, minutes, seconds = match.groups()
-    if int(minutes) > 59 or int(seconds or 0) > 59:
-        raise RuleValidationError("TZC-04", f"line {line}: {text!r} has minutes or seconds over 59")
+    if int(hours) > 23 or int(minutes) > 59 or int(seconds or 0) > 59:
+        raise RuleValidationError(
+            "TZC-04", f"line {line}: {text!r} has hours over 23 or minutes or seconds over 59"
+        )
     if sign == "-" and not int(hours + minutes + (seconds or "0")):
         raise RuleValidationError("TZC-04", f"line {line}: {text!r} must be written as +0000")
     size = timedelta(hours=int(hours), minutes=int(minutes), seconds=int(seconds or 0))
@@ -58,7 +60,7 @@ def parse_utc_offset(text: str, line: int | None = None) -> timedelta:
 def format_utc_offset(offset: timedelta) -> str:
     seconds = int(offset.total_seconds())
     if offset % timedelta(seconds=1) or abs(seconds) >= 24 * 3600:
-        raise ValueError(f"{offset!r} is not a UTC-OFFSET value")
+        raise RuleValidationError("TZC-04", f"{offset!r} is not a UTC-OFFSET value")
     hours, rest = divmod(abs(seconds), 3600)
     minutes, second = divmod(rest, 60)
     text = f"{'-' if seconds < 0 else '+'}{hours:02d}{minutes:02d}"

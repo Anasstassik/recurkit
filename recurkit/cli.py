@@ -13,7 +13,7 @@ from recurkit.errors import RecurKitError, RuleSyntaxError, RuleValidationError
 from recurkit.expand import Occurrence
 from recurkit.ical import Calendar, Event, parse_ics
 from recurkit.rule import Rule, describe, parse_date_or_datetime
-from recurkit.series import Series
+from recurkit.series import Instance, Series
 from recurkit.timezones import TimeZoneProvider, ZoneInfoProvider
 
 _UNTIL = re.compile(r"(?:^|;)\s*UNTIL\s*=\s*([0-9TZ]+)", re.IGNORECASE)
@@ -22,18 +22,18 @@ _UNTIL = re.compile(r"(?:^|;)\s*UNTIL\s*=\s*([0-9TZ]+)", re.IGNORECASE)
 class CliError(Exception): ...
 
 
-def _default_dtstart(text: str) -> date | datetime:
+def _default_dtstart(text: str, zoned: bool) -> date | datetime:
     match = _UNTIL.search(text)
     if match is None or "T" not in match.group(1).upper():
         return date(1970, 1, 1) if match else datetime(1970, 1, 1)
-    if match.group(1).upper().endswith("Z"):
+    if match.group(1).upper().endswith("Z") and not zoned:
         return datetime(1970, 1, 1, tzinfo=UTC)
     return datetime(1970, 1, 1)
 
 
-def _dtstart(value: str | None, text: str) -> date | datetime:
+def _dtstart(value: str | None, text: str, zoned: bool) -> date | datetime:
     if value is None:
-        return _default_dtstart(text)
+        return _default_dtstart(text, zoned)
     try:
         if "-" not in value:
             return parse_date_or_datetime(value)
@@ -48,7 +48,7 @@ def _dtstart(value: str | None, text: str) -> date | datetime:
 
 
 def _validate(args: argparse.Namespace, out: TextIO) -> int:
-    dtstart = _dtstart(args.dtstart, args.rule)
+    dtstart = _dtstart(args.dtstart, args.rule, args.tz is not None)
     if args.tz is not None:
         ZoneInfoProvider().check_zone(args.tz)
     rule = Rule.parse(args.rule, dtstart=dtstart, tzid=args.tz)
@@ -66,11 +66,18 @@ def _day(value: str) -> date:
         ) from None
 
 
+_END_OF_TIME: dict[str, Occurrence] = {
+    "date": date.max,
+    "wall": datetime.max,
+    "aware": datetime.max.replace(tzinfo=UTC),
+}
+
+
 class _Window:
     def __init__(self, first: date, last: date, tz: str | None, provider: TimeZoneProvider):
         if last < first:
             raise CliError(f"--to {last} is before --from {first}")
-        self.days = (first, last + timedelta(days=1))
+        self.days = (first, last)
         self.tz = tz
         self.provider = provider
 
@@ -83,12 +90,31 @@ class _Window:
         return self.provider.localize(self.tz, self.wall(day))
 
     def bounds(self, event: Event) -> tuple[Occurrence, Occurrence]:
-        first, stop = self.days
+        first, last = self.days
+        if last == date.max:
+            return self.start(event, first), _END_OF_TIME[self.kind(event)]
+        stop = last + timedelta(days=1)
+        return self.start(event, first), self.start(event, stop)
+
+    @staticmethod
+    def kind(event: Event) -> str:
         if event.all_day:
-            return first, stop
+            return "date"
         if isinstance(event.start, datetime) and event.start.tzinfo is None:
-            return self.wall(first), self.wall(stop)
-        return self.aware(first), self.aware(stop)
+            return "wall"
+        return "aware"
+
+    def start(self, event: Event, day: date) -> Occurrence:
+        kind = self.kind(event)
+        if kind == "date":
+            return day
+        return self.wall(day) if kind == "wall" else self.aware(day)
+
+    def last_day(self, series: Series) -> list[Instance]:
+        if self.days[1] != date.max or not series.master.all_day:
+            return []
+        found = series.instance(date.max)
+        return [found] if found is not None and not found.cancelled else []
 
     def local(self, value: datetime) -> datetime:
         if value.tzinfo is None:
@@ -113,6 +139,10 @@ def _read(path: str, provider: TimeZoneProvider) -> Calendar:
         text = Path(path).read_text("utf-8")
     except OSError as exc:
         raise CliError(f"cannot read {path}: {exc.strerror}") from None
+    except UnicodeDecodeError as exc:
+        raise CliError(
+            f"cannot read {path}: byte {exc.start} is not UTF-8 (RFC 5545 3.1.4)"
+        ) from None
     try:
         return parse_ics(text, provider=provider)
     except RecurKitError as exc:
@@ -135,7 +165,8 @@ def _expand(args: argparse.Namespace, out: TextIO) -> int:
                 continue
             if event.cancelled:
                 continue
-            for item in Series.from_event(event).between(low, high):
+            series = Series.from_event(event)
+            for item in [*series.between(low, high), *window.last_day(series)]:
                 rows.append(f"{_when(window, item.start, item.end)}  {item.summary}")
     for row in sorted(rows):
         print(row, file=out)

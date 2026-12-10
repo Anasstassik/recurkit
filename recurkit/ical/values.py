@@ -4,7 +4,8 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from recurkit.errors import ICalParseError
+from recurkit.calendar_math import shifted
+from recurkit.errors import ICalParseError, RuleValidationError
 
 _DURATION = re.compile(
     r"(?P<sign>[+-])?P(?:(?P<weeks>\d+)W|(?P<days>\d+)D(?:T(?P<dtime>.+))?|T(?P<time>.+))",
@@ -27,9 +28,13 @@ class Duration:
 
     def __post_init__(self) -> None:
         if min(self.weeks, self.days, self.seconds) < 0:
-            raise ValueError("duration parts must not be negative, use negative=True")
+            raise RuleValidationError(
+                "DUR-01", "duration parts must not be negative, use negative=True"
+            )
         if self.weeks and (self.days or self.seconds):
-            raise ValueError("a duration in weeks cannot have days or a time part")
+            raise RuleValidationError(
+                "DUR-01", "a duration in weeks cannot have days or a time part"
+            )
 
     @property
     def sign(self) -> int:
@@ -53,9 +58,11 @@ class Duration:
     def add_to_local(self, start: date | datetime) -> date | datetime:
         if not isinstance(start, datetime):
             if not self.is_whole_days:
-                raise ValueError("a DATE can only be moved by whole days or weeks")
-            return start + timedelta(days=self.nominal_days)
-        return start + timedelta(days=self.nominal_days) + self.exact
+                raise RuleValidationError(
+                    "EVT-06", "a DATE can only be moved by whole days or weeks"
+                )
+            return shifted(start, timedelta(days=self.nominal_days))
+        return shifted(start, timedelta(days=self.nominal_days) + self.exact)
 
 
 def _number(match: re.Match[str], *names: str) -> int:

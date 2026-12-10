@@ -106,6 +106,14 @@ def test_d18_query_bounds_at_the_ends_of_the_calendar() -> None:
     assert rset.before(last) == values[-1]
     assert list(rset.between(first, last)) == values
     assert list(rset.between(first, datetime(2026, 1, 1, 7, tzinfo=UTC))) == values[:1]
+    endless = _rset("FREQ=DAILY", datetime(2026, 1, 1, 9))
+    end = datetime.max.replace(tzinfo=UTC)
+    assert endless.before(end) == datetime(9999, 12, 31, 7, tzinfo=UTC)
+    assert endless.after(datetime(9999, 12, 31, 7, tzinfo=UTC)) is None
+    assert list(endless.between(datetime(9999, 12, 30, tzinfo=UTC), end)) == [
+        datetime(9999, 12, 30, 7, tzinfo=UTC),
+        datetime(9999, 12, 31, 7, tzinfo=UTC),
+    ]
 
 
 def test_d18_local_time_without_an_instant_is_a_time_zone_error() -> None:
@@ -113,10 +121,41 @@ def test_d18_local_time_without_an_instant_is_a_time_zone_error() -> None:
         FAKE.localize(EE, datetime(1, 1, 1, 0, 30))
     with pytest.raises(TimeZoneError, match="years 1 to 9999"):
         _rset("FREQ=DAILY", datetime(2026, 1, 1, 9)).after(datetime(1, 1, 1))
-    with pytest.raises(TimeZoneError, match="years 1 to 9999"):
-        _rset("FREQ=DAILY", datetime(2026, 1, 1, 9)).before(datetime.max.replace(tzinfo=UTC))
     new_york = Rule.parse(
         "FREQ=DAILY", dtstart=datetime(9999, 12, 31, 23, 30), tzid="America/New_York"
     )
     with pytest.raises(TimeZoneError, match="years 1 to 9999"):
         list(RecurrenceSet(new_york))
+
+
+@pytest.mark.parametrize(
+    ("dtstart", "tzid", "expected"),
+    [
+        (
+            datetime(9999, 12, 30, 9),
+            "Europe/Kyiv",
+            ["9999-12-30T09:00:00+02:00", "9999-12-31T09:00:00+02:00"],
+        ),
+        (
+            datetime(1, 1, 1, 9),
+            "America/New_York",
+            ["0001-01-01T09:00:00-04:56:02", "0001-01-02T09:00:00-04:56:02"],
+        ),
+    ],
+    ids=["last-days-east-of-utc", "first-days-west-of-utc"],
+)
+def test_d18_zoneinfo_series_reach_both_ends_of_the_calendar(
+    dtstart: datetime, tzid: str, expected: list[str]
+) -> None:
+    rset = RecurrenceSet(Rule.parse("FREQ=DAILY;COUNT=2", dtstart=dtstart, tzid=tzid))
+    assert [value.isoformat() for value in rset] == expected
+    end = datetime.max.replace(tzinfo=UTC)
+    assert [
+        value.isoformat() for value in rset.between(datetime.min.replace(tzinfo=UTC), end)
+    ] == expected
+
+
+def test_d18_zoneinfo_local_time_beyond_the_calendar_is_a_time_zone_error() -> None:
+    rule = Rule.parse("FREQ=DAILY", dtstart=datetime(1, 1, 1, 9), tzid="Asia/Tokyo")
+    with pytest.raises(TimeZoneError, match="years 1 to 9999"):
+        list(RecurrenceSet(rule))

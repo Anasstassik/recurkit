@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, time
 from enum import Enum
 
-from recurkit.errors import RuleValidationError
+from recurkit.errors import BoundKindError, QueryError, RuleValidationError
 from recurkit.expand import (
     Occurrence,
     ValidityCheck,
@@ -157,10 +157,12 @@ class RecurrenceSet:
             return bound.date() if isinstance(bound, datetime) else bound
         if not isinstance(bound, datetime):
             bound = datetime.combine(bound, time.min, tzinfo=dtstart.tzinfo)
+        if self.kind is ValueKind.ZONED and self.frame is not None:
+            return self.frame.bound(bound)
         if self.kind is ValueKind.ZONED:
             return self._place(bound)
         if not self.kind.accepts(bound):
-            raise TypeError("query bound and DTSTART must both be naive or both be aware")
+            raise BoundKindError()
         return bound
 
     def occurrences(self) -> Iterator[Occurrence]:
@@ -173,7 +175,7 @@ class RecurrenceSet:
     ) -> Iterator[Occurrence]:
         low, high = self.coerce(start), self.coerce(end)
         if high < low:
-            raise ValueError("the end of the window is before its start")
+            raise QueryError("the end of the window is before its start")
         for value in self._values(low, high):
             if value > high or (not inclusive and value == high):
                 return

@@ -78,7 +78,9 @@ Rule.parse("FREQ=WEEKLY;BYWEEKNO=10", datetime(2026, 1, 1))
 RuleValidationError: [RRULE-24] BYWEEKNO may only be used with FREQ=YEARLY
 ```
 
-`TimeZoneError` повідомляє про невідомий пояс, `ICalParseError` про некоректний текст iCalendar із номером рядка.
+`TimeZoneError` повідомляє про невідомий пояс, `ICalParseError` про некоректний текст iCalendar із номером рядка, `SeriesError` про недопустиму зміну серії. Запит із вікном, що закінчується раніше, ніж починається, дає `QueryError` (це також `ValueError`), а межа іншого виду, ніж DTSTART (наївна для UTC-набору чи навпаки), дає `BoundKindError` (це також `TypeError`). Значення, яке вийшло б за роки 1–9999, дає `RuleValidationError` [DT-05].
+
+Єдиний виняток не від `RecurKitError` — звичайний `TypeError`, коли аргумент має не той тип Python (наприклад, число замість тексту правила). Це помилка у викликовому коді, і RecurKit її не маскує.
 
 ## Архітектура
 

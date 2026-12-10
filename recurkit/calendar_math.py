@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from enum import IntEnum
+
+from recurkit.errors import RuleValidationError
 
 MIN_YEAR = 1
 MAX_YEAR = 9999
@@ -18,6 +20,14 @@ _DAYS_IN_400_YEARS = 146097
 _DAYS_IN_100_YEARS = 36524
 _DAYS_IN_4_YEARS = 1461
 _DAYS_IN_COMMON_YEAR = 365
+
+def shifted[Day: date](value: Day, delta: timedelta) -> Day:
+    try:
+        return value + delta
+    except OverflowError:
+        raise RuleValidationError(
+            "DT-05", f"{value.isoformat()} moved by {delta} leaves the years 1 to 9999"
+        ) from None
 
 
 def check_year(year: int) -> None:

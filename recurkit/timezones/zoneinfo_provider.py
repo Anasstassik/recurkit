@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from recurkit.errors import TimeZoneError
 from recurkit.timezones.provider import TimeZoneProvider
 
+_EDGE = timedelta(days=2)
+
 
 @lru_cache(maxsize=256)
 def _load(tzid: str) -> ZoneInfo | None:
@@ -27,7 +29,12 @@ class ZoneInfoProvider(TimeZoneProvider):
         return zone
 
     def _offset(self, tzid: str, instant: datetime) -> timedelta:
-        offset = instant.astimezone(self.zone(tzid)).utcoffset()
+        zone = self.zone(tzid)
+        try:
+            local = instant.astimezone(zone)
+        except OverflowError:
+            local = (instant + (_EDGE if instant.year == 1 else -_EDGE)).astimezone(zone)
+        offset = local.utcoffset()
         if offset is None:  # pragma: no cover - ZoneInfo always returns an offset
             raise TimeZoneError("zone returned no UTC offset", tzid=tzid)
         return offset

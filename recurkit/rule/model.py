@@ -6,6 +6,7 @@ from enum import StrEnum
 from itertools import product
 
 from recurkit.calendar_math import Weekday
+from recurkit.errors import RuleValidationError
 
 
 class Frequency(StrEnum):
@@ -164,7 +165,9 @@ class RuleParts:
 
     def require_dtstart(self) -> date | datetime:
         if self.dtstart is None:
-            raise ValueError("rule has no DTSTART; use Rule.parse(text, dtstart=...)")
+            raise RuleValidationError(
+                "RULE-01", "rule has no DTSTART; use Rule.parse(text, dtstart=...)"
+            )
         return self.dtstart
 
 
@@ -172,7 +175,6 @@ class RuleParts:
 class Rule(RuleParts):
     def __post_init__(self) -> None:
         super().__post_init__()
-        from recurkit.errors import RuleValidationError
         from recurkit.rule.validation import find_violations
 
         violations = find_violations(self)

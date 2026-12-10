@@ -3,7 +3,7 @@ from itertools import islice
 
 import pytest
 
-from recurkit import RuleValidationError, TimeZoneError
+from recurkit import RuleValidationError, Series, TimeZoneError, parse_ics
 from recurkit.ical import Duration, Event, EventStatus, Transparency, parse_components, parse_event
 from tests.values import moment
 
@@ -158,3 +158,50 @@ def test_starts_between_reads_naive_bounds_of_a_zoned_event_as_local_time() -> N
     single = _event("UID:a", "DTSTART;TZID=Europe/Kyiv:20260105T090000", "RDATE:20260107T070000Z")
     window = list(single.starts_between(datetime(2026, 1, 6), datetime(2026, 1, 8)))
     assert window == [datetime(2026, 1, 7, 7, tzinfo=UTC)]
+
+
+@pytest.mark.parametrize(
+    ("lines", "start"),
+    [
+        (["DTSTART;VALUE=DATE:99991231"], date(9999, 12, 31)),
+        (["DTSTART;VALUE=DATE:20260105", "DURATION:P3000000D"], date(2026, 1, 5)),
+        (["DTSTART:20260105T090000", "DURATION:P3000000D"], datetime(2026, 1, 5, 9)),
+        (
+            ["DTSTART;TZID=Europe/Kyiv:99991231T235959", "DURATION:PT15M"],
+            datetime(9999, 12, 31, 21, 59, 59, tzinfo=UTC),
+        ),
+    ],
+    ids=["one-day", "long-date-duration", "long-floating-duration", "zoned-end"],
+)
+def test_dt_05_an_end_after_year_9999_is_a_validation_error(lines: list[str], start: date) -> None:
+    event = _event("UID:a", *lines)
+    with pytest.raises(RuleValidationError) as caught:
+        event.end_for(start)
+    assert caught.value.requirement_id == "DT-05"
+
+
+def test_dt_05_a_range_override_that_moves_past_year_9999_is_a_validation_error() -> None:
+    text = "\n".join(
+        [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:x",
+            "BEGIN:VEVENT",
+            "UID:late",
+            "DTSTART;VALUE=DATE:99991225",
+            "RRULE:FREQ=DAILY",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "UID:late",
+            "RECURRENCE-ID;VALUE=DATE;RANGE=THISANDFUTURE:99991227",
+            "DTSTART;VALUE=DATE:99991229",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ]
+    )
+    (event,) = parse_ics(text)
+    series = Series.from_event(event)
+    window = series.between(date(9999, 12, 25), date(9999, 12, 27))
+    assert [item.start for item in window] == [date(9999, 12, 25), date(9999, 12, 26)]
+    with pytest.raises(RuleValidationError, match=r"DT-05"):
+        list(series.instances())

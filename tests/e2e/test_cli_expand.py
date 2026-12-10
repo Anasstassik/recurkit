@@ -77,3 +77,39 @@ def test_expand_rejects_malformed_dates_as_usage_errors(capsys: pytest.CaptureFi
         main(["expand", TEAM, "--from", "01.01.2026", "--to", "2026-01-31"])
     assert caught.value.code == 2
     assert "expected a date like 2026-01-31" in capsys.readouterr().err
+
+
+def test_expand_accepts_the_last_day_of_the_calendar() -> None:
+    assert _run("expand", TEAM, "--from", "9999-12-31", "--to", "9999-12-31") == (0, "", "")
+
+
+def test_expand_lists_events_on_the_last_day_of_the_calendar(tmp_path: Path) -> None:
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:x"]
+    for uid, start in (("late", "99991229T220000"), ("later", "99991230T230000Z")):
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:{uid}",
+            f"SUMMARY:{uid}",
+            f"DTSTART:{start}",
+            "DURATION:PT30M",
+            "RRULE:FREQ=DAILY",
+            "END:VEVENT",
+        ]
+    path = tmp_path / "late.ics"
+    path.write_text("\n".join([*lines, "END:VCALENDAR", ""]), "utf-8")
+    code, out, err = _run("expand", str(path), "--from", "9999-12-31", "--to", "9999-12-31")
+    assert (code, err) == (0, "")
+    assert out.splitlines() == ["9999-12-31 22:00-22:30  late", "9999-12-31 23:00-23:30  later"]
+
+
+def test_expand_reports_a_file_that_is_not_utf_8(tmp_path: Path) -> None:
+    legacy = tmp_path / "cp1251.ics"
+    text = (
+        "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:x\nBEGIN:VEVENT\nUID:a\n"
+        "SUMMARY:Лекція\nDTSTART:20260105T090000\nEND:VEVENT\nEND:VCALENDAR\n"
+    )
+    legacy.write_bytes(text.encode("cp1251"))
+    code, out, err = _run("expand", str(legacy), "--from", "2026-01-01", "--to", "2026-01-31")
+    assert (code, out) == (1, "")
+    assert err.startswith("recurkit: error: cannot read")
+    assert str(legacy) in err and "UTF-8" in err

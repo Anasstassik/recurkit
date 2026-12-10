@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta, timezone
 from enum import Enum
 
-from recurkit.errors import ICalParseError, RuleValidationError
+from recurkit.calendar_math import shifted
+from recurkit.errors import ICalParseError, QueryError, RuleValidationError
 from recurkit.expand import Occurrence
 from recurkit.ical.components import Component
 from recurkit.ical.contentline import ContentLine
@@ -82,19 +83,27 @@ class Event:
             bound = datetime.combine(bound, time.min, tzinfo=zone)
         if bound.tzinfo is None and self.tzid is not None and self.provider is not None:
             return self.provider.localize(self.tzid, bound)
+        if bound.tzinfo is not None and self.tzid is not None:
+            return bound.astimezone(UTC)
         return self.represent(bound)
 
     def _zone(self, instant: datetime) -> datetime:
         if self.tzid is None or self.provider is None:
             return instant
         utc = instant.astimezone(UTC)
-        return utc.astimezone(timezone(self.provider.utc_offset(self.tzid, utc), self.tzid))
+        zone = timezone(self.provider.utc_offset(self.tzid, utc), self.tzid)
+        try:
+            return utc.astimezone(zone)
+        except OverflowError:
+            raise RuleValidationError(
+                "DT-05", f"{utc.isoformat()} has no local time in years 1 to 9999 in {self.tzid}"
+            ) from None
 
     def end_for(self, start: Occurrence) -> Occurrence:
         if not isinstance(start, datetime):
             if isinstance(self.length, Duration):
                 return self.length.add_to_local(start)
-            return start + timedelta(days=self.length.days)
+            return shifted(start, timedelta(days=self.length.days))
         if isinstance(self.length, timedelta):
             exact = self.length
         else:
@@ -102,19 +111,19 @@ class Event:
             if self.length.nominal_days:
                 start = self._shift_days(start, self.length.nominal_days)
         if start.tzinfo is None:
-            return start + exact
-        return self._zone(start.astimezone(UTC) + exact)
+            return shifted(start, exact)
+        return self._zone(shifted(start.astimezone(UTC), exact))
 
     def _shift_days(self, start: datetime, days: int) -> datetime:
         if start.tzinfo is None or self.tzid is None or self.provider is None:
-            return start + timedelta(days=days)
-        local = self.provider.to_local(self.tzid, start) + timedelta(days=days)
+            return shifted(start, timedelta(days=days))
+        local = shifted(self.provider.to_local(self.tzid, start), timedelta(days=days))
         return self.provider.localize(self.tzid, local)
 
     def starts_between(self, low: Occurrence, high: Occurrence) -> Iterator[Occurrence]:
         low, high = self.coerce(low), self.coerce(high)
         if high < low:
-            raise ValueError("the end of the window is before its start")
+            raise QueryError("the end of the window is before its start")
         values = self.recurrence.between(low, high) if self.recurrence else self.starts()
         for value in values:
             if value >= high:
