@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from recurkit import TimeZoneError, parse_ics
+from recurkit import RuleValidationError, TimeZoneError, parse_ics
 from recurkit.ical import (
     VTimezone,
     VTimezoneProvider,
@@ -101,3 +101,64 @@ def test_tzc_06_calendar_round_trip_keeps_its_vtimezones() -> None:
     assert "UNTIL=19730429T070000Z" in format_calendar(
         parse_ics(HEADER + NEW_YORK_1967 + "END:VCALENDAR\n")
     )
+
+
+def _fixed_zone(tzid: str, offset: str) -> str:
+    return (
+        f"BEGIN:VTIMEZONE\nTZID:{tzid}\nBEGIN:STANDARD\nDTSTART:20000101T000000\n"
+        f"TZOFFSETFROM:{offset}\nTZOFFSETTO:{offset}\nEND:STANDARD\nEND:VTIMEZONE\n"
+    )
+
+
+def _part(uid: str, tzid: str, zone: str = "") -> str:
+    event = f"BEGIN:VEVENT\nUID:{uid}\nDTSTART;TZID={tzid}:20260105T100000\nEND:VEVENT\n"
+    return HEADER + zone + event + "END:VCALENDAR\n"
+
+
+def test_ical_07_a_stream_of_two_calendars_reads_back_with_the_zone_of_each() -> None:
+    stream = parse_ics(
+        _part("a", "Office", _fixed_zone("Office", "+0200"))
+        + _part("b", "Office", _fixed_zone("Office", "+0500"))
+    )
+    written = format_calendar(stream)
+    assert written.count("BEGIN:VCALENDAR") == 2
+    again = parse_ics(written)
+    assert [event.start for event in again] == [
+        datetime(2026, 1, 5, 8, tzinfo=UTC),
+        datetime(2026, 1, 5, 5, tzinfo=UTC),
+    ]
+    assert again.prodids == stream.prodids
+
+
+def test_ical_07_a_zone_of_the_first_calendar_does_not_reach_the_second() -> None:
+    stream = parse_ics(
+        _part("a", "Europe/Kyiv", _fixed_zone("Europe/Kyiv", "+0500")) + _part("b", "Europe/Kyiv")
+    )
+    again = parse_ics(format_calendar(stream))
+    assert [event.start for event in again] == [
+        datetime(2026, 1, 5, 5, tzinfo=UTC),
+        datetime(2026, 1, 5, 8, tzinfo=UTC),
+    ]
+
+
+def test_tzc_06_events_are_written_with_the_vtimezones_they_use() -> None:
+    first = parse_ics(_part("a", "Office", _fixed_zone("Office", "+0200")))
+    second = parse_ics(_part("b", "Kyiv", _fixed_zone("Kyiv", "+0300")))
+    written = format_calendar([*first, *second])
+    assert written.count("BEGIN:VTIMEZONE") == 2
+    again = parse_ics(written)
+    assert [event.start for event in again] == [
+        datetime(2026, 1, 5, 8, tzinfo=UTC),
+        datetime(2026, 1, 5, 7, tzinfo=UTC),
+    ]
+
+
+def test_tzc_01_events_with_two_different_zones_of_one_tzid_are_not_written_together() -> None:
+    first = parse_ics(_part("a", "Office", _fixed_zone("Office", "+0200")))
+    second = parse_ics(_part("b", "Office", _fixed_zone("Office", "+0500")))
+    with pytest.raises(RuleValidationError, match=r"TZC-01"):
+        format_calendar([*first, *second])
+    again = parse_ics(
+        format_calendar([*first, *parse_ics(_part("c", "Office", _fixed_zone("Office", "+0200")))])
+    )
+    assert [event.uid for event in again] == ["a", "c"]

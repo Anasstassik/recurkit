@@ -20,6 +20,7 @@ class Calendar:
     events: tuple[Event, ...] = ()
     prodids: tuple[str, ...] = ()
     timezones: tuple[VTimezone, ...] = ()
+    parts: tuple[Calendar, ...] = ()
 
     def __iter__(self) -> Iterator[Event]:
         return iter(self.events)
@@ -113,13 +114,26 @@ def parse_ics(text: str, *, provider: TimeZoneProvider | None = None) -> Calenda
         raise ICalParseError("the text contains no VCALENDAR")
     events: list[Event] = []
     prodids: list[str] = []
-    timezones: list[VTimezone] = []
-    for root in roots:
+    timezones: list[tuple[VTimezone, ...]] = []
+    root_of: dict[int, int] = {}
+    for index, root in enumerate(roots):
         if root.name != "VCALENDAR":
             raise ICalParseError(f"expected VCALENDAR, got {root.name}", line=root.line)
         prodids.append(_check_header(root))
         own = parse_vtimezones(root)
-        timezones.extend(own)
+        timezones.append(tuple(own))
         resolver = VTimezoneProvider(own, fallback=zones) if own else zones
-        events.extend(_event(child, resolver) for child in root.components("VEVENT"))
-    return Calendar(tuple(attach_overrides(events)), tuple(prodids), tuple(timezones))
+        found = [_event(child, resolver) for child in root.components("VEVENT")]
+        root_of.update((event.line, index) for event in found)
+        events.extend(found)
+    attached = tuple(attach_overrides(events))
+    parts = tuple(
+        Calendar(
+            tuple(event for event in attached if root_of[event.line] == index),
+            (prodid,),
+            timezones[index],
+        )
+        for index, prodid in enumerate(prodids)
+    )
+    every_zone = tuple(zone for own in timezones for zone in own)
+    return Calendar(attached, tuple(prodids), every_zone, parts if len(parts) > 1 else ())

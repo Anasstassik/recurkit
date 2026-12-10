@@ -10,6 +10,7 @@ from recurkit.ical.contentline import CONTROL, NOT_PARAMTEXT, TEXT_PROPERTIES
 from recurkit.ical.event import Event, Transparency
 from recurkit.ical.values import Duration, format_duration
 from recurkit.ical.vtimezone import Observance, VTimezone, format_utc_offset
+from recurkit.ical.vtimezone_provider import VTimezoneProvider
 from recurkit.recurrence_set import RecurrenceSet
 from recurkit.rule.model import format_date_value
 from recurkit.timezones import TimeZoneProvider
@@ -189,15 +190,38 @@ def format_vtimezone(zone: VTimezone) -> list[str]:
     return [*lines, "END:VTIMEZONE"]
 
 
+def _zones_of(events: Iterable[Event], known: list[VTimezone]) -> list[VTimezone]:
+    found = {zone.tzid: zone for zone in known}
+    added: list[VTimezone] = []
+    for event in events:
+        provider = event.provider
+        if event.tzid is None or not isinstance(provider, VTimezoneProvider):
+            continue
+        zone = provider.timezone(event.tzid)
+        if zone is None:
+            continue
+        seen = found.setdefault(zone.tzid, zone)
+        if seen is zone:
+            if zone not in added and zone not in known:
+                added.append(zone)
+        elif format_vtimezone(seen) != format_vtimezone(zone):
+            raise RuleValidationError(
+                "TZC-01", f"two different VTIMEZONEs with TZID {zone.tzid} cannot share a VCALENDAR"
+            )
+    return added
+
+
 def format_calendar(calendar: Calendar | Iterable[Event], prodid: str = PRODID) -> str:
+    if isinstance(calendar, Calendar) and calendar.parts:
+        return "".join(format_calendar(part) for part in calendar.parts)
     if isinstance(calendar, Calendar) and calendar.prodids:
         prodid = calendar.prodids[0]
+    events = list(calendar)
+    every = [item for event in events for item in (event, *event.overrides)]
+    zones = list(calendar.timezones) if isinstance(calendar, Calendar) else []
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", format_text_line("PRODID", prodid)]
-    if isinstance(calendar, Calendar):
-        for zone in calendar.timezones:
-            lines += format_vtimezone(zone)
-    for event in calendar:
+    for zone in [*zones, *_zones_of(every, zones)]:
+        lines += format_vtimezone(zone)
+    for event in every:
         lines += format_event(event)
-        for override in event.overrides:
-            lines += format_event(override)
     return _join([*lines, "END:VCALENDAR"])

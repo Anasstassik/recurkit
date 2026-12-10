@@ -421,3 +421,21 @@ rejected when it is read (in VTIMEZONE or in a parameter) and when it is
 written. Tests: `test_ical_03_uid_summary_and_prodid_read_back_as_written`,
 `test_tzc_06_tzname_is_text_and_reads_back_unchanged`,
 `test_ical_10_errors_in_text_values_carry_their_line`.
+
+## D-35. Writing a stream and the zones of a file
+
+`parse_ics` keeps one `Calendar` per VCALENDAR of a stream in
+`Calendar.parts` (empty for a single VCALENDAR), next to the flat `events`,
+`prodids` and `timezones`. `format_calendar` writes every part as its own
+VCALENDAR with its own PRODID and VTIMEZONEs, so two calendars that define
+the same TZID differently read back as they were (ICAL-07, D-30). An override
+whose master stands in another VCALENDAR is written next to its master.
+`format_calendar` given events instead of a `Calendar` also writes the
+VTIMEZONE of every TZID that an event took from its file (through
+`VTimezoneProvider.timezone`), so `format_calendar(series.events())` of a
+series in such a zone reads back (TZC-06, RFC 5545 3.6.5). Two different
+VTIMEZONEs with one TZID cannot share a VCALENDAR, so writing such events
+together is a `RuleValidationError` [TZC-01]. Tests:
+`test_ical_07_a_stream_of_two_calendars_reads_back_with_the_zone_of_each`,
+`test_tzc_06_events_are_written_with_the_vtimezones_they_use`,
+`test_a_series_in_a_zone_of_its_file_is_written_back_with_that_zone`.

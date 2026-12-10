@@ -176,3 +176,31 @@ def test_ser_05_a_date_removed_by_exdate_cannot_be_changed() -> None:
         series.cancel(_at(7))
     with pytest.raises(SeriesError):
         series.restore(_at(7))
+
+
+def test_a_series_in_a_zone_of_its_file_is_written_back_with_that_zone() -> None:
+    office = "\n".join(
+        [
+            "BEGIN:VTIMEZONE",
+            "TZID:Office/Atlantis",
+            "BEGIN:STANDARD",
+            "DTSTART:20000101T000000",
+            "TZOFFSETFROM:+0200",
+            "TZOFFSETTO:+0200",
+            "END:STANDARD",
+            "END:VTIMEZONE",
+            "BEGIN:VEVENT",
+        ]
+    )
+    (master,) = parse_ics(
+        CALENDAR.replace("Europe/Kyiv", "Office/Atlantis").replace("BEGIN:VEVENT", office)
+    )
+    series = Series.from_event(master)
+    series.cancel(_at(7))
+    series.override(_at(8), start=_at(8, 9))
+    text = format_calendar(series.events())
+    assert text.count("BEGIN:VTIMEZONE") == 1
+    again = Series.from_event(parse_ics(text).events[0])
+    assert list(again.instances(include_cancelled=True)) == list(
+        series.instances(include_cancelled=True)
+    )

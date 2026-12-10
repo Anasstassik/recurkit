@@ -53,6 +53,10 @@ class VTimezoneProvider(TimeZoneProvider):
         self._zones = {zone.tzid: ZoneTransitions(zone) for zone in zones}
         self.fallback = fallback
 
+    def timezone(self, tzid: str) -> VTimezone | None:
+        zone = self._zones.get(tzid)
+        return None if zone is None else zone.zone
+
     def has_zone(self, tzid: str) -> bool:
         if tzid in self._zones:
             return True
