@@ -1,0 +1,8 @@
+title = "A DATE UNTIL is accepted for a DATE-TIME DTSTART, because every datetime is a date"
+source = "RRULE-08: UNTIL has the value type of DTSTART"
+file = "recurkit/rule/validation.py"
+tests = ["tests/unit/test_rule_validation.py::test_rrule_08_until_type_matches_dtstart"]
+
+[[edits]]
+find = '''    if isinstance(until, datetime) != isinstance(dtstart, datetime):'''
+replace = '''    if isinstance(until, date) != isinstance(dtstart, date):'''

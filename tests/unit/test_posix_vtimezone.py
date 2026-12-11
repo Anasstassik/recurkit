@@ -76,6 +76,8 @@ def test_julian_and_zero_based_days_become_yearly_rules() -> None:
 
 
 def test_utc_offsets_are_written_with_seconds_only_when_needed() -> None:
+    assert format_utc_offset(timedelta(seconds=1)) == "+000001"
+    assert format_utc_offset(-timedelta(hours=23, minutes=59, seconds=59)) == "-235959"
     assert format_utc_offset(timedelta(hours=-5)) == "-0500"
     assert format_utc_offset(timedelta(0)) == "+0000"
     assert format_utc_offset(timedelta(minutes=-17, seconds=-30)) == "-001730"

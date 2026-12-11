@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -13,20 +14,25 @@ from recurkit.timezones import (
 )
 from tests.conftest import vtimezone_provider
 
-POSIX = PosixProvider({"West": "EST5EDT,M3.2.0,M11.1.0", "East": "JST-9"})
-WEST_AND_EAST: list[tuple[TimeZoneProvider, str, str]] = [
-    (ZoneInfoProvider(), "America/New_York", "Asia/Tokyo"),
-    (POSIX, "West", "East"),
-    (vtimezone_provider(), "America/New_York", "Australia/Sydney"),
+
+def _posix() -> PosixProvider:
+    return PosixProvider({"West": "EST5EDT,M3.2.0,M11.1.0", "East": "JST-9"})
+
+
+WEST_AND_EAST: list[tuple[Callable[[], TimeZoneProvider], str, str]] = [
+    (ZoneInfoProvider, "America/New_York", "Asia/Tokyo"),
+    (_posix, "West", "East"),
+    (vtimezone_provider, "America/New_York", "Australia/Sydney"),
 ]
 FIRST = datetime.min.replace(tzinfo=UTC)
 LAST = datetime.max.replace(tzinfo=UTC)
 
 
-@pytest.mark.parametrize(("provider", "west", "east"), WEST_AND_EAST)
+@pytest.mark.parametrize(("make", "west", "east"), WEST_AND_EAST)
 def test_every_provider_gives_an_offset_at_both_ends_and_no_local_time_outside_them(
-    provider: TimeZoneProvider, west: str, east: str
+    make: Callable[[], TimeZoneProvider], west: str, east: str
 ) -> None:
+    provider = make()
     for instant in (FIRST, LAST):
         assert provider.utc_offset(west, instant) < timedelta(0)
         assert provider.utc_offset(east, instant) > timedelta(0)

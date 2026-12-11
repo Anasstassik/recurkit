@@ -48,3 +48,37 @@ def test_bounds_are_coerced_to_the_rule_value_type() -> None:
     assert after(all_day, datetime(2026, 1, 1, 15)) == date(2026, 1, 2)
     with pytest.raises(TypeError, match="naive"):
         after(WEEKLY, datetime(2026, 11, 16, tzinfo=UTC))
+
+
+def test_before_includes_its_bound_only_when_asked() -> None:
+    bound = datetime(2026, 11, 23, 10)
+    assert before(WEEKLY, bound, inclusive=True) == bound
+    counted = Rule.parse("FREQ=WEEKLY;BYDAY=MO,TH;COUNT=6", dtstart=datetime(2026, 11, 16, 10))
+    assert before(counted, bound, inclusive=True) == bound
+    assert before(counted, bound) == datetime(2026, 11, 19, 10)
+
+
+def test_an_all_day_rule_reads_datetime_bounds_as_their_days() -> None:
+    all_day = Rule.parse("FREQ=DAILY", dtstart=date(2026, 1, 1))
+    window = between(all_day, datetime(2026, 1, 2, 15), datetime(2026, 1, 4, 1))
+    assert list(window) == [date(2026, 1, 2), date(2026, 1, 3), date(2026, 1, 4)]
+
+
+def test_a_utc_rule_reads_date_bounds_as_utc_midnight() -> None:
+    utc = Rule.parse("FREQ=DAILY", dtstart=datetime(2026, 1, 1, 0, 30, tzinfo=UTC))
+    window = between(utc, date(2026, 1, 2), date(2026, 1, 3))
+    assert list(window) == [datetime(2026, 1, 2, 0, 30, tzinfo=UTC)]
+
+
+def test_rrule_21_window_queries_without_count_follow_wkst() -> None:
+    start = datetime(1997, 8, 5, 9)
+    sunday = Rule.parse("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=SU", dtstart=start)
+    monday = Rule.parse("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=MO", dtstart=start)
+    assert after(sunday, datetime(1997, 8, 6)) == datetime(1997, 8, 17, 9)
+    assert after(monday, datetime(1997, 8, 6)) == datetime(1997, 8, 10, 9)
+    assert list(between(sunday, datetime(1997, 8, 6), datetime(1997, 9, 1))) == [
+        datetime(1997, 8, 17, 9),
+        datetime(1997, 8, 19, 9),
+        datetime(1997, 8, 31, 9),
+    ]
+    assert before(sunday, datetime(1997, 8, 31, 9)) == datetime(1997, 8, 19, 9)

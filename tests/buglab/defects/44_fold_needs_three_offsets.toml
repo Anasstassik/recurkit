@@ -1,0 +1,8 @@
+title = "A wall time that occurs twice is classified as normal"
+source = "TZ-04: a repeated wall time is a fold"
+file = "recurkit/timezones/provider.py"
+tests = ["tests/unit/test_tz_provider.py::test_tz_01_fold_refers_to_first_occurrence"]
+
+[[edits]]
+find = '''        return LocalTimeKind.FOLD if count > 1 else LocalTimeKind.NORMAL'''
+replace = '''        return LocalTimeKind.FOLD if count > 2 else LocalTimeKind.NORMAL'''

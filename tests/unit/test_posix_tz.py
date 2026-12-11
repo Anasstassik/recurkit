@@ -77,3 +77,46 @@ def test_posix_field_limits_are_accepted() -> None:
     assert parse_posix_tz("Edge", "EET-2EEST,M12.5.6,M1.1.0").start == PosixDate("M12.5.6")
     with pytest.raises(TimeZoneError):
         PosixDate("M13.1.0")
+
+
+SECOND = timedelta(seconds=1)
+
+
+def test_offsets_change_at_the_exact_instants_of_the_switches() -> None:
+    kyiv = parse_posix_tz("Kyiv", "EET-2EEST,M3.5.0/3,M10.5.0/4")
+    begin, finish = datetime(2026, 3, 29, 1, tzinfo=UTC), datetime(2026, 10, 25, 1, tzinfo=UTC)
+    assert kyiv.offset_at(begin - SECOND) == timedelta(hours=2)
+    assert kyiv.offset_at(begin) == timedelta(hours=3)
+    assert kyiv.offset_at(finish - SECOND) == timedelta(hours=3)
+    assert kyiv.offset_at(finish) == timedelta(hours=2)
+
+
+def test_southern_offsets_change_at_the_exact_instants_of_the_switches() -> None:
+    auckland = parse_posix_tz("Auckland", "NZST-12NZDT,M9.5.0,M4.1.0/3")
+    finish, begin = datetime(2026, 4, 4, 14, tzinfo=UTC), datetime(2026, 9, 26, 14, tzinfo=UTC)
+    assert auckland.switches(2026) == (begin, finish)
+    assert auckland.offset_at(finish - SECOND) == timedelta(hours=13)
+    assert auckland.offset_at(finish) == timedelta(hours=12)
+    assert auckland.offset_at(begin - SECOND) == timedelta(hours=12)
+    assert auckland.offset_at(begin) == timedelta(hours=13)
+
+
+def test_julian_days_never_count_february_29() -> None:
+    assert PosixDate("J59").in_year(2027) == date(2027, 2, 28)
+    assert PosixDate("J60").in_year(2027) == date(2027, 3, 1)
+    assert PosixDate("J59").in_year(2028) == date(2028, 2, 28)
+    assert PosixDate("J365").in_year(2028) == date(2028, 12, 31)
+    assert PosixDate("365").in_year(2028) == date(2028, 12, 31)
+    assert PosixDate("0").in_year(2027) == date(2027, 1, 1)
+
+
+def test_minutes_and_seconds_up_to_59_are_read() -> None:
+    assert parse_posix_time("1:59:59") == timedelta(hours=1, minutes=59, seconds=59)
+    assert parse_posix_time("-0:59") == -timedelta(minutes=59)
+
+
+def test_posix_dates_and_offsets_use_ascii_digits_only() -> None:
+    with pytest.raises(TimeZoneError):
+        PosixDate("M٣.5.0")
+    with pytest.raises(TimeZoneError):
+        parse_posix_tz("Bad", "AAA-2BBB-25,M3.5.0,M10.5.0")

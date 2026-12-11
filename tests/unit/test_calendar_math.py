@@ -149,3 +149,37 @@ def test_weeks_between_depends_on_wkst() -> None:
     assert cm.add_weeks(date(2026, 12, 28), 1) == date(2027, 1, 4)
     assert cm.next_multiple_at_or_after(7, 3) == 9
     assert cm.next_multiple_at_or_after(-7, 3) == -6
+
+
+def test_the_first_and_last_days_of_the_calendar_are_valid_and_the_next_are_not() -> None:
+    cm.check_year(1)
+    cm.check_year(9999)
+    last = cm.days_before_year(10000)
+    assert cm.date_from_ordinal(1) == date(1, 1, 1)
+    assert cm.date_from_ordinal(last) == date(9999, 12, 31)
+    with pytest.raises(ValueError, match="out of range"):
+        cm.ordinal_to_ymd(last + 1)
+    with pytest.raises(ValueError, match="out of range"):
+        cm.check_year(0)
+
+
+def test_clamped_dates_stop_at_both_ends_of_the_calendar() -> None:
+    last = cm.days_before_year(10000)
+    assert cm.clamped_date(-5) == date(1, 1, 1)
+    assert cm.clamped_date(1) == date(1, 1, 1)
+    assert cm.clamped_date(last) == date(9999, 12, 31)
+    assert cm.clamped_date(last + 9) == date(9999, 12, 31)
+
+
+def test_the_first_and_last_day_of_the_year_are_reached_by_number() -> None:
+    assert cm.date_from_day_of_year(2027, 1) == date(2027, 1, 1)
+    assert cm.date_from_day_of_year(2027, 365) == date(2027, 12, 31)
+    assert cm.date_from_day_of_year(2027, -365) == date(2027, 1, 1)
+    assert cm.date_from_day_of_year(2027, 366) is None
+
+
+def test_every_weekday_of_a_year_up_to_its_last_day() -> None:
+    mondays = cm.weekdays_of_year(2024, cm.Weekday.MO)
+    assert (mondays[0], mondays[-1], len(mondays)) == (date(2024, 1, 1), date(2024, 12, 30), 53)
+    assert cm.weekday_ordinals_in_year(date(2024, 1, 7)) == (1, -52)
+    assert cm.weekday_ordinals_in_year(date(2024, 1, 8)) == (2, -52)

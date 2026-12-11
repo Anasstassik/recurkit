@@ -1,0 +1,8 @@
+title = "Series.between lists an instance that starts exactly at the end of the window"
+source = "D-40: Series.between is half-open"
+file = "recurkit/series/series.py"
+tests = ["tests/unit/test_series.py::test_a_series_window_is_half_open_and_leaves_out_an_instance_at_its_end"]
+
+[[edits]]
+find = '''            inside = first <= sort_key(item.start) < end'''
+replace = '''            inside = first <= sort_key(item.start) <= end'''

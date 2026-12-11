@@ -1,0 +1,8 @@
+title = "The TEXT escape \\N is not read as a line break"
+source = "RFC 5545 3.3.11: \\n and \\N both encode a line break"
+file = "recurkit/ical/contentline.py"
+tests = ["tests/unit/test_ical_contentline.py::test_ical_03_a_capital_n_escape_is_a_line_break_too"]
+
+[[edits]]
+find = '''        if escaped in ("n", "N"):'''
+replace = '''        if escaped == "n":'''

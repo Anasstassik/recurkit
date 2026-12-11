@@ -106,3 +106,11 @@ def test_rule_01_replace_checks_the_new_rule() -> None:
     assert replace(rule, count=5).count == 5
     with pytest.raises(RuleValidationError, match="RRULE-07"):
         replace(rule, until=datetime(2026, 2, 1, 9))
+
+
+def test_rule_parts_parse_gives_the_same_valid_rule_as_rule_parse() -> None:
+    text, start = "FREQ=WEEKLY;BYDAY=MO", datetime(2026, 1, 5, 9)
+    parsed = RuleParts.parse(text, dtstart=start, tzid="Europe/Kyiv")
+    assert isinstance(parsed, Rule)
+    assert parsed == Rule.parse(text, dtstart=start, tzid="Europe/Kyiv")
+    assert (parsed.dtstart, parsed.tzid) == (start, "Europe/Kyiv")

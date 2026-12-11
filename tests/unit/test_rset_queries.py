@@ -120,3 +120,30 @@ def test_local_window_margin_keeps_a_summer_value_before_a_dst_fold() -> None:
     walk = [v for v in rset if start <= v <= end]
     assert [v.isoformat() for v in walk] == ["2026-10-25T02:30:00+02:00"]
     assert list(rset.between(start, end)) == walk
+
+
+def test_before_finds_the_last_rdate_after_until() -> None:
+    rule = Rule.parse("FREQ=DAILY;UNTIL=20260110T090000", dtstart=datetime(2026, 1, 1, 9))
+    rdates = [datetime(2026, 3, 1, 9), datetime(2026, 6, 1, 9)]
+    rset = RecurrenceSet(rule, rdates)
+    assert rset.before(datetime(2030, 1, 1)) == datetime(2026, 6, 1, 9)
+    assert rset.before(datetime(2026, 5, 1)) == datetime(2026, 3, 1, 9)
+    assert rset.before(datetime(2026, 2, 1)) == datetime(2026, 1, 10, 9)
+
+
+def test_tz_02_a_dtstart_moved_out_of_the_gap_counts_against_a_utc_until() -> None:
+    gap = datetime(2026, 3, 29, 3, 30)
+    moved = datetime(2026, 3, 29, 1, 30, tzinfo=UTC)
+    on_until = Rule.parse("FREQ=DAILY;UNTIL=20260329T013000Z", dtstart=gap, tzid="Europe/Kyiv")
+    assert moments(RecurrenceSet(on_until)) == [moved]
+    early = Rule.parse("FREQ=DAILY;UNTIL=20260329T011500Z", dtstart=gap, tzid="Europe/Kyiv")
+    assert moments(RecurrenceSet(early)) == []
+
+
+def test_tz_02_a_rule_with_no_values_and_a_dtstart_in_a_gap_is_empty() -> None:
+    rule = Rule.parse(
+        "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
+        dtstart=datetime(2026, 3, 29, 3, 30),
+        tzid="Europe/Kyiv",
+    )
+    assert list(RecurrenceSet(rule)) == []

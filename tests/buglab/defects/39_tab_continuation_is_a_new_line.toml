@@ -1,0 +1,8 @@
+title = "A line folded with a horizontal tab is read as a new line"
+source = "RFC 5545 3.1: a fold is CRLF followed by one space or one HTAB"
+file = "recurkit/ical/contentline.py"
+tests = ["tests/unit/test_ical_contentline.py::test_ical_01_unfold_joins_continuation_lines"]
+
+[[edits]]
+find = '''        if raw[:1] in (" ", "\t"):'''
+replace = '''        if raw[:1] == " ":'''

@@ -150,6 +150,12 @@ def test_window_with_naive_bounds_on_a_zoned_series_is_in_local_time() -> None:
     assert [i.start for i in window] == [_at(6, 7), _at(7, 7)]
 
 
+def test_a_series_window_is_half_open_and_leaves_out_an_instance_at_its_end() -> None:
+    series = _kyiv_series("20260105T090000")
+    window = series.between(datetime(2026, 1, 6, 9), datetime(2026, 1, 8, 9))
+    assert [i.start for i in window] == [_at(6, 7), _at(7, 7)]
+
+
 def test_window_with_date_bounds_on_a_zoned_series_starts_at_local_midnight() -> None:
     window = _kyiv_series("20260105T090000").between(date(2026, 1, 8), date(2026, 1, 20))
     assert [i.start for i in window] == [_at(8, 7), _at(9, 7)]

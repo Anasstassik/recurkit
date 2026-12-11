@@ -57,6 +57,10 @@ def test_malformed_lines_report_line_numbers(text: str, message: str) -> None:
     assert info.value.line == 2
 
 
+def test_ical_03_a_capital_n_escape_is_a_line_break_too() -> None:
+    assert unescape_text(r"first\Nsecond\nthird") == "first\nsecond\nthird"
+
+
 def test_ical_03_text_values_are_unescaped_and_lists_split() -> None:
     assert unescape_text(r"Meeting\, room 1\; floor 2\nbring \\laptop") == (
         "Meeting, room 1; floor 2\nbring \\laptop"
@@ -67,3 +71,8 @@ def test_ical_03_text_values_are_unescaped_and_lists_split() -> None:
         "20260101T090000",
         "20260102T090000",
     ]
+
+
+def test_ical_03_a_backslash_at_the_end_of_a_text_value_is_an_error() -> None:
+    with pytest.raises(ICalParseError, match="escape"):
+        unescape_text("trailing \\")

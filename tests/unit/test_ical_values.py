@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from recurkit import ICalParseError
+from recurkit import ICalParseError, RuleValidationError
 from recurkit.ical import Duration, format_duration, parse_duration
 
 
@@ -70,3 +70,23 @@ def test_duration_rejects_inconsistent_parts() -> None:
 def test_duration_accepts_only_ascii_digits(text: str) -> None:
     with pytest.raises(ICalParseError):
         parse_duration(text, 3)
+
+
+def test_dur_01_every_part_of_a_duration_must_not_be_negative() -> None:
+    for weeks, days, seconds in ((-1, 0, 0), (0, -1, 0), (0, 0, -1)):
+        with pytest.raises(RuleValidationError) as caught:
+            Duration(weeks, days, seconds)
+        assert caught.value.requirement_id == "DUR-01"
+
+
+def test_a_duration_with_minutes_and_seconds_keeps_both() -> None:
+    assert parse_duration("PT5M10S").seconds == 310
+    assert parse_duration("PT1H5M10S").seconds == 3910
+
+
+def test_a_duration_with_days_and_hours_moves_a_local_time_by_both() -> None:
+    duration = parse_duration("P1DT2H")
+    assert duration.add_to_local(datetime(2026, 3, 28, 9)) == datetime(2026, 3, 29, 11)
+    assert parse_duration("-P1DT2H").add_to_local(datetime(2026, 3, 28, 9)) == datetime(
+        2026, 3, 27, 7
+    )

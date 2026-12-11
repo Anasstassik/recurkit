@@ -107,6 +107,10 @@ def test_tzc_05_utc_until_becomes_the_local_time_before_the_change() -> None:
         ("+0000", timedelta(0)),
         ("+124500", timedelta(hours=12, minutes=45)),
         ("-001914", -timedelta(minutes=19, seconds=14)),
+        ("+2359", timedelta(hours=23, minutes=59)),
+        ("+2300", timedelta(hours=23)),
+        ("-0059", -timedelta(minutes=59)),
+        ("+000059", timedelta(seconds=59)),
     ],
 )
 def test_tzc_04_utc_offsets_are_read(text: str, offset: timedelta) -> None:

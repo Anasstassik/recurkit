@@ -1,0 +1,8 @@
+title = "A UTC UNTIL is accepted for a floating DTSTART"
+source = "RRULE-09: UNTIL of a floating DTSTART is floating"
+file = "recurkit/rule/validation.py"
+tests = ["tests/unit/test_rule_validation.py::test_rrule_09_floating_dtstart_needs_floating_until"]
+
+[[edits]]
+find = '''    elif not zoned and until.tzinfo is not None:'''
+replace = '''    elif not zoned and until.tzinfo is not None and not _is_utc(until):'''

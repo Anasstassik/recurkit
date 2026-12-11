@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,13 +32,18 @@ class ZoneUnderTest:
     tzid: str
 
 
-EASTERN_EUROPE = {
-    "fake": ZoneUnderTest(FakeProvider(), "Fake/EasternEurope"),
-    "zoneinfo": ZoneUnderTest(ZoneInfoProvider(), "Europe/Kyiv"),
-    "vtimezone": ZoneUnderTest(vtimezone_provider(), "Europe/Kyiv"),
+EASTERN_EUROPE: dict[str, Callable[[], ZoneUnderTest]] = {
+    "fake": lambda: ZoneUnderTest(FakeProvider(), "Fake/EasternEurope"),
+    "zoneinfo": lambda: ZoneUnderTest(ZoneInfoProvider(), "Europe/Kyiv"),
+    "vtimezone": lambda: ZoneUnderTest(vtimezone_provider(), "Europe/Kyiv"),
 }
 
 
 @pytest.fixture(params=sorted(EASTERN_EUROPE), ids=str)
 def eastern_europe(request: pytest.FixtureRequest) -> ZoneUnderTest:
-    return EASTERN_EUROPE[request.param]
+    return EASTERN_EUROPE[request.param]()
+
+
+@pytest.fixture
+def vtimezones() -> VTimezoneProvider:
+    return vtimezone_provider()

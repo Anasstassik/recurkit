@@ -5,9 +5,9 @@ from tools.buglab import Defect, check, load_defects
 DEFECTS = load_defects()
 
 
-def test_bug_lab_has_thirty_eight_defects_with_unique_targets() -> None:
-    assert len(DEFECTS) == 38
-    assert len({(defect.file, defect.edits) for defect in DEFECTS}) == 38
+def test_bug_lab_has_forty_six_defects_with_unique_targets() -> None:
+    assert len(DEFECTS) == 46
+    assert len({(defect.file, defect.edits) for defect in DEFECTS}) == 46
 
 
 @pytest.mark.process

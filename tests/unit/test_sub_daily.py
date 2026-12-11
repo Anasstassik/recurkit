@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from itertools import islice
 
@@ -175,3 +176,70 @@ def test_an_interval_longer_than_the_calendar_gives_only_dtstart(freq: str) -> N
     assert rset.before(datetime(9999, 1, 1)) == START
     assert rset.after(START) is None
     assert list(rset.between(START, datetime(9999, 1, 1))) == [START]
+
+
+def _naive_walk(rule: Rule, keep: Callable[[datetime], bool], n: int) -> list[datetime]:
+    dtstart = rule.require_dtstart()
+    assert isinstance(dtstart, datetime)
+    step = subdaily.UNITS[rule.freq] * rule.interval
+    values = (dtstart + step * k for k in range(10**6))
+    return list(islice((v for v in values if keep(v)), n))
+
+
+@pytest.mark.parametrize(
+    ("text", "dtstart", "keep"),
+    [
+        ("FREQ=HOURLY;INTERVAL=5;BYHOUR=3", datetime(2026, 1, 1), lambda v: v.hour == 3),
+        (
+            "FREQ=MINUTELY;INTERVAL=7;BYMINUTE=0",
+            datetime(2026, 1, 1, 9, 3),
+            lambda v: v.minute == 0,
+        ),
+        (
+            "FREQ=SECONDLY;INTERVAL=7;BYSECOND=0",
+            datetime(2026, 1, 1, 9, 3, 5),
+            lambda v: v.second == 0,
+        ),
+        (
+            "FREQ=SECONDLY;INTERVAL=11;BYMINUTE=0;BYSECOND=0",
+            datetime(2026, 1, 1, 9, 3, 5),
+            lambda v: v.minute == 0 and v.second == 0,
+        ),
+    ],
+)
+def test_rrule_29_an_interval_that_does_not_divide_the_day_reaches_the_right_times(
+    text: str, dtstart: datetime, keep: Callable[[datetime], bool]
+) -> None:
+    rule = Rule.parse(text, dtstart=dtstart)
+    expected = _naive_walk(rule, keep, 3)
+    assert list(islice(occurrences(rule), 3)) == expected
+    assert after(rule, expected[0]) == expected[1]
+    assert list(between(rule, expected[0], expected[2])) == expected
+
+
+def test_an_hourly_rule_with_a_day_of_the_year_gives_that_day_only() -> None:
+    rule = Rule.parse("FREQ=HOURLY;BYYEARDAY=100;BYHOUR=9", dtstart=datetime(2026, 1, 1))
+    assert list(islice(occurrences(rule), 2)) == [
+        datetime(2026, 4, 10, 9),
+        datetime(2027, 4, 10, 9),
+    ]
+
+
+def test_an_hourly_rule_skips_to_the_next_allowed_weekday() -> None:
+    rule = Rule.parse("FREQ=HOURLY;BYDAY=MO;BYHOUR=9", dtstart=datetime(2026, 1, 6, 10))
+    assert list(islice(occurrences(rule), 2)) == [
+        datetime(2026, 1, 12, 9),
+        datetime(2026, 1, 19, 9),
+    ]
+
+
+def test_rrule_29_a_secondly_rule_has_one_value_a_period_so_set_pos_2_gives_none() -> None:
+    rule = Rule.parse("FREQ=SECONDLY;BYSECOND=5;BYSETPOS=2", dtstart=datetime(2026, 1, 1))
+    with count_expanded_periods(limit=10) as work:
+        assert list(occurrences(rule)) == []
+    assert work.count == 0
+
+
+def test_a_sub_daily_rule_with_no_day_left_in_the_calendar_ends() -> None:
+    rule = Rule.parse("FREQ=HOURLY;BYMONTHDAY=1", dtstart=datetime(9999, 12, 31))
+    assert list(occurrences(rule)) == []
