@@ -124,21 +124,41 @@ def test_pp3_utc_sub_daily_sets_shift_the_floating_values_to_utc(
     assert list(islice(utc.between(low, high.replace(tzinfo=UTC)), 30)) == expected
 
 
+def _independent_zoned_walk(rule: Rule, tzid: str, high: datetime) -> list[datetime]:
+    dtstart = moment(rule.require_dtstart())
+    floating = replace(rule, tzid=None)
+    limit = FAKE.to_local(tzid, high) + timedelta(days=2)
+    raw = [moment(v) for v in islice(occurrences(floating, until=limit), 4000)]
+    first = FAKE.localize(tzid, dtstart)
+    first_wall = dtstart if FAKE.exists(tzid, dtstart) else first.replace(tzinfo=None)
+    placed: set[datetime] = set()
+    if raw and raw[0] == dtstart and first <= high:
+        placed.add(first)
+    for wall in raw:
+        if wall > first_wall and FAKE.exists(tzid, wall):
+            instant = FAKE.localize(tzid, wall)
+            if instant <= high:
+                placed.add(instant)
+    return sorted(placed)
+
+
 @settings(max_examples=100, deadline=None)
 @given(
     text=st.sampled_from(("HOURLY", "MINUTELY")).flatmap(lambda f: rule_texts(f, set_pos=True)),
     tzid=st.sampled_from(FAKE_ZONES),
     day=st.integers(0, 365),
-    hours=st.integers(0, 30),
+    minute=st.integers(0, 24 * 60 - 1),
+    hours=st.integers(0, 12),
 )
 def test_pp1_zoned_sub_daily_queries_equal_a_walk(
-    text: str, tzid: str, day: int, hours: int
+    text: str, tzid: str, day: int, minute: int, hours: int
 ) -> None:
-    dtstart = datetime(2026, 1, 1, 0, 30) + timedelta(days=day)
-    rset = RecurrenceSet(Rule.parse(text, dtstart=dtstart, tzid=tzid), provider=FAKE)
-    low = datetime(2026, 1, 2, tzinfo=UTC) + timedelta(days=day)
+    dtstart = datetime(2026, 1, 1) + timedelta(days=day, minutes=minute)
+    parsed = Rule.parse(text, dtstart=dtstart, tzid=tzid)
+    rset = RecurrenceSet(parsed, provider=FAKE)
+    low = FAKE.localize(tzid, dtstart) + timedelta(hours=1)
     high = low + timedelta(hours=hours)
-    walk = list(takewhile(lambda v: v <= high, rset._values(None, high)))
+    walk = _independent_zoned_walk(parsed, tzid, high)
     inside = [v for v in walk if low <= v <= high]
     assert list(rset.between(low, high)) == inside
     following = next((v for v in walk if v > low), None)

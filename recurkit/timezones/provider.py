@@ -41,6 +41,8 @@ class ResolvedTime:
         return self.wall != self.requested
 
     def aware(self) -> datetime:
+        if abs(self.offset) >= OFFSET_PROBE:
+            raise TimeZoneError("offset must be strictly under 24 hours", tzid=self.tzid)
         return self.wall.replace(tzinfo=timezone(self.offset, self.tzid))
 
 

@@ -49,19 +49,41 @@ class Event:
     overrides: tuple[Event, ...] = field(default=(), compare=False)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "rdates", tuple(unique_sorted(self.rdates)))
         if self.this_and_future and self.recurrence_id is None:
             raise RuleValidationError("RID-02", "RANGE=THISANDFUTURE needs a RECURRENCE-ID")
         if self.tzid is not None and not isinstance(self.start, datetime):
             raise RuleValidationError("DT-04", "TZID must not be applied to a DATE value")
-        if self.tzid is not None and self.provider is None:
-            provider = (
-                self.recurrence.provider
-                if self.recurrence is not None and self.recurrence.provider is not None
-                else ZoneInfoProvider()
-            )
+        provider = self.provider
+        if self.tzid is not None:
+            if provider is None:
+                provider = (
+                    self.recurrence.provider
+                    if self.recurrence is not None and self.recurrence.provider is not None
+                    else ZoneInfoProvider()
+                )
+                object.__setattr__(self, "provider", provider)
             provider.check_zone(self.tzid)
-            object.__setattr__(self, "provider", provider)
+        kind = ValueKind.of(self.start, self.tzid)
+        for value in (*self.rdates, *self.exdates):
+            if not kind.accepts(value):
+                raise RuleValidationError(
+                    "RSET-04", f"{value!r} is not the same kind of value as DTSTART"
+                )
+        for value in (self.start, *self.rdates, *self.exdates, self.recurrence_id):
+            if isinstance(value, datetime) and value.microsecond:
+                raise RuleValidationError("DT-06", f"{value!r} has a fraction of a second")
+        if self.tzid is not None and provider is not None:
+            object.__setattr__(self, "start", _localized(self.start, self.tzid, provider))
+            if self.recurrence_id is not None:
+                object.__setattr__(
+                    self, "recurrence_id", _localized(self.recurrence_id, self.tzid, provider)
+                )
+            rdates = (_localized(value, self.tzid, provider) for value in self.rdates)
+            exdates = (_localized(value, self.tzid, provider) for value in self.exdates)
+            object.__setattr__(self, "rdates", tuple(unique_sorted(rdates)))
+            object.__setattr__(self, "exdates", frozenset(exdates))
+        else:
+            object.__setattr__(self, "rdates", tuple(unique_sorted(self.rdates)))
 
     @property
     def all_day(self) -> bool:
@@ -157,10 +179,14 @@ class Event:
                 yield value
 
 
-def _place(value: Occurrence, dtstart: DateValue, provider: TimeZoneProvider) -> Occurrence:
-    if dtstart.tzid is None or not isinstance(value, datetime) or value.tzinfo is not None:
+def _localized(value: Occurrence, tzid: str, provider: TimeZoneProvider) -> Occurrence:
+    if not isinstance(value, datetime) or value.tzinfo is not None:
         return value
-    return provider.localize(dtstart.tzid, value)
+    return provider.localize(tzid, value)
+
+
+def _place(value: Occurrence, dtstart: DateValue, provider: TimeZoneProvider) -> Occurrence:
+    return value if dtstart.tzid is None else _localized(value, dtstart.tzid, provider)
 
 
 def _floating(item: DateValue) -> bool:

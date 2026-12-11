@@ -73,3 +73,44 @@ def test_rrule_22_set_pos_picks_the_kth_value_of_every_period(
     expected = [value for value in expected if dtstart < value <= end]
     found = [v for v in between(Rule.parse(text, dtstart=dtstart), dtstart, end) if v > dtstart]
     assert found == expected
+
+
+@st.composite
+def _hourly_set_pos_rules(draw: st.DrawFn) -> tuple[str, list[int], list[int], int]:
+    minutes = sorted(draw(st.sets(st.integers(0, 59), min_size=1, max_size=4)))
+    seconds = sorted(draw(st.sets(st.integers(0, 59), min_size=1, max_size=4)))
+    most = len(minutes) * len(seconds)
+    size = draw(
+        st.one_of(
+            st.sampled_from([most - 1, most, most + 1]).filter(lambda k: k > 0),
+            st.integers(1, most + 1),
+        )
+    )
+    position = size * draw(st.sampled_from([1, -1]))
+    text = (
+        f"FREQ=HOURLY;BYMINUTE={','.join(map(str, minutes))}"
+        f";BYSECOND={','.join(map(str, seconds))};BYSETPOS={position}"
+    )
+    return text, minutes, seconds, position
+
+
+@given(
+    rule=_hourly_set_pos_rules(),
+    dtstart=st.datetimes(datetime(2000, 1, 1), datetime(2040, 12, 31)).map(
+        lambda d: d.replace(microsecond=0)
+    ),
+)
+def test_rrule_29_hourly_set_pos_picks_the_kth_second_of_every_hour(
+    rule: tuple[str, list[int], list[int], int], dtstart: datetime
+) -> None:
+    text, minutes, seconds, position = rule
+    origin = dtstart.replace(minute=0, second=0)
+    end = origin + timedelta(hours=6)
+    expected: list[datetime] = []
+    for step in range(7):
+        hour = origin + timedelta(hours=step)
+        candidates = [hour.replace(minute=m, second=s) for m in minutes for s in seconds]
+        index = position - 1 if position > 0 else position
+        picked = [candidates[index]] if abs(position) <= len(candidates) else []
+        expected.extend(v for v in picked if dtstart <= v <= end)
+    assert list(between(Rule.parse(text, dtstart=dtstart), dtstart, end)) == expected

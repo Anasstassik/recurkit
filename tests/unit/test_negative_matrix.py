@@ -39,7 +39,7 @@ from recurkit.ical import (
 )
 from recurkit.rule import parse_rrule, validate
 from recurkit.series import split
-from recurkit.timezones import FakeProvider, PosixProvider
+from recurkit.timezones import FakeProvider, PosixProvider, PosixZone
 
 FAKE = FakeProvider()
 DAILY = "FREQ=DAILY;COUNT=3"
@@ -353,6 +353,44 @@ def test_cli_reports_library_errors_with_their_place_and_exit_code(tmp_path: Pat
             "TZC-01",
         ),
         (lambda: VTimezone("X", ()), "TZC-02"),
+        (
+            lambda: Observance(
+                ObservanceKind.STANDARD,
+                datetime(2026, 1, 1),
+                timedelta(hours=24),
+                timedelta(0),
+            ),
+            "TZC-04",
+        ),
+        (
+            lambda: format_calendar(
+                [
+                    Event(
+                        uid="a",
+                        start=datetime(2026, 1, 1, 9, tzinfo=timezone(timedelta(hours=2))),
+                        length=timedelta(hours=1),
+                    )
+                ]
+            ),
+            "DT-03",
+        ),
+        (
+            lambda: Event(
+                uid="a",
+                start=START,
+                length=timedelta(hours=1),
+                rdates=(date(2026, 1, 2),),
+            ),
+            "RSET-04",
+        ),
+        (
+            lambda: Event(
+                uid="a",
+                start=START.replace(microsecond=1),
+                length=timedelta(hours=1),
+            ),
+            "DT-06",
+        ),
     ],
     ids=[
         "negative-part",
@@ -367,6 +405,10 @@ def test_cli_reports_library_errors_with_their_place_and_exit_code(tmp_path: Pat
         "aware-observance-start",
         "empty-vtimezone-tzid",
         "empty-vtimezone-observances",
+        "observance-offset-24h",
+        "fixed-offset-event-format",
+        "mixed-event-rdates",
+        "event-microseconds",
     ],
 )
 def test_bad_values_built_through_the_api_are_validation_errors(
@@ -552,6 +594,14 @@ def test_event_with_tzid_and_default_provider_writes_and_reads_back() -> None:
     event = Event(uid="direct-zoned", start=start, length=timedelta(hours=1), tzid="Europe/Kyiv")
     (again,) = parse_ics(format_calendar([event]))
     assert again.start == start
+    naive = Event(
+        uid="naive-zoned",
+        start=datetime(2026, 3, 10, 9),
+        length=timedelta(hours=1),
+        tzid="Europe/Kyiv",
+    )
+    (again_naive,) = parse_ics(format_calendar([naive]))
+    assert again_naive.start == start
     with pytest.raises(TimeZoneError):
         Event(uid="bad-zone", start=start, length=timedelta(hours=1), tzid="Mars/Base")
 
@@ -577,3 +627,9 @@ def test_posix_provider_handles_switches_at_both_ends_of_the_calendar() -> None:
     assert provider.utc_offset("West", datetime(9999, 12, 31, 23, 59, tzinfo=UTC)) == timedelta(
         hours=-4
     )
+    with pytest.raises(TimeZoneError) as zone_err:
+        PosixZone("Bad", timedelta(hours=25))
+    assert zone_err.value.tzid == "Bad"
+    with pytest.raises(TimeZoneError) as limit_err:
+        PosixProvider({"Edge": "XXX24"}).localize("Edge", START)
+    assert limit_err.value.tzid == "Edge"

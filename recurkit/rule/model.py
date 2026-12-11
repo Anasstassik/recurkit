@@ -207,5 +207,5 @@ def format_date_value(value: date | datetime) -> str:
     if value.tzinfo is None:
         return text
     if value.utcoffset():
-        raise ValueError("only naive or UTC date-times can be formatted")
+        raise RuleValidationError("DT-03", "only naive or UTC date-times can be formatted")
     return text + "Z"

@@ -71,6 +71,11 @@ class PosixDate:
         return day
 
 
+def _check_posix_span(span: timedelta, max_hours: int, tzid: str) -> None:
+    if span % timedelta(seconds=1) or abs(span) >= timedelta(hours=max_hours + 1):
+        raise TimeZoneError(f"POSIX time {span!r} is out of range", tzid=tzid)
+
+
 @dataclass(frozen=True)
 class PosixZone:
     name: str
@@ -84,6 +89,11 @@ class PosixZone:
     def __post_init__(self) -> None:
         if self.daylight is not None and (self.start is None or self.end is None):
             raise TimeZoneError("daylight time needs start and end rules", tzid=self.name)
+        _check_posix_span(self.standard, _OFFSET_HOURS, self.name)
+        if self.daylight is not None:
+            _check_posix_span(self.daylight, _OFFSET_HOURS, self.name)
+        _check_posix_span(self.start_time, _SWITCH_HOURS, self.name)
+        _check_posix_span(self.end_time, _SWITCH_HOURS, self.name)
 
     def switches(self, year: int) -> tuple[datetime, datetime] | None:
         if self.daylight is None or self.start is None or self.end is None:

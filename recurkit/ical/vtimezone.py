@@ -39,6 +39,8 @@ class Observance:
             raise RuleValidationError(
                 "TZC-03", f"line {self.line}: observance DTSTART must be a local DATE-TIME"
             )
+        format_utc_offset(self.offset_from)
+        format_utc_offset(self.offset_to)
 
 
 @dataclass(frozen=True)
