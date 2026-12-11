@@ -1,3 +1,4 @@
+import calendar
 from datetime import date, timedelta
 
 from hypothesis import given
@@ -6,7 +7,21 @@ from hypothesis import strategies as st
 from recurkit import calendar_math as cm
 
 dates = st.dates(min_value=date(1, 1, 8), max_value=date(9999, 12, 24))
+all_dates = st.dates(min_value=date(1, 1, 1), max_value=date(9999, 12, 31))
 weekdays = st.sampled_from(list(cm.Weekday))
+
+
+@given(day=all_dates)
+def test_calendar_math_matches_standard_library_over_all_years(day: date) -> None:
+    assert cm.is_leap_year(day.year) is calendar.isleap(day.year)
+    assert cm.days_in_month(day.year, day.month) == calendar.monthrange(day.year, day.month)[1]
+    ordinal = cm.date_to_ordinal(day)
+    assert ordinal == day.toordinal()
+    assert cm.date_from_ordinal(ordinal) == day
+    assert cm.weekday_index(day.year, day.month, day.day) == day.weekday()
+    day_of_year = cm.day_of_year(day.year, day.month, day.day)
+    assert day_of_year == day.timetuple().tm_yday
+    assert cm.date_from_day_of_year(day.year, day_of_year) == day
 
 
 @given(start=dates, end=dates, wkst=weekdays)

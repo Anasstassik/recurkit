@@ -88,12 +88,19 @@ class PosixZone:
     def switches(self, year: int) -> tuple[datetime, datetime] | None:
         if self.daylight is None or self.start is None or self.end is None:
             return None
-        begin = datetime.combine(self.start.in_year(year), datetime.min.time()) + self.start_time
-        finish = datetime.combine(self.end.in_year(year), datetime.min.time()) + self.end_time
-        return (
-            (begin - self.standard).replace(tzinfo=UTC),
-            (finish - self.daylight).replace(tzinfo=UTC),
-        )
+        try:
+            start_day, end_day = self.start.in_year(year), self.end.in_year(year)
+            begin = datetime.combine(start_day, datetime.min.time()) + self.start_time
+            finish = datetime.combine(end_day, datetime.min.time()) + self.end_time
+            return (
+                (begin - self.standard).replace(tzinfo=UTC),
+                (finish - self.daylight).replace(tzinfo=UTC),
+            )
+        except OverflowError:
+            return (
+                _utc_switch(self.start.in_year(year), self.start_time, self.standard),
+                _utc_switch(self.end.in_year(year), self.end_time, self.daylight),
+            )
 
     def offset_at(self, instant: datetime) -> timedelta:
         switches = self.switches(instant.year)
@@ -103,6 +110,15 @@ class PosixZone:
         if begin < finish:
             return self.daylight if begin <= instant < finish else self.standard
         return self.standard if finish <= instant < begin else self.daylight
+
+
+def _utc_switch(day: date, at: timedelta, offset: timedelta) -> datetime:
+    delta = at - offset
+    try:
+        return (datetime.combine(day, datetime.min.time()) + delta).replace(tzinfo=UTC)
+    except OverflowError:
+        edge = datetime.min if delta < timedelta(0) else datetime.max
+        return edge.replace(tzinfo=UTC)
 
 
 def parse_posix_tz(name: str, text: str) -> PosixZone:

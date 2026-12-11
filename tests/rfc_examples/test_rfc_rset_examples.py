@@ -1,11 +1,12 @@
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from itertools import islice
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from recurkit.ical import parse_recurrence
 from tests.rfc_examples.data import EXAMPLES, RfcExample
-from tests.values import walls
+from tests.values import moments
 
 
 def _ics(example: RfcExample) -> str:
@@ -17,13 +18,23 @@ def _ics(example: RfcExample) -> str:
     return "\r\n".join(lines)
 
 
+def _pairs(values: list[datetime]) -> list[tuple[datetime, timedelta | None]]:
+    return [(value.replace(tzinfo=None), value.utcoffset()) for value in values]
+
+
 @pytest.mark.parametrize("example", EXAMPLES, ids=lambda e: e.title)
 def test_rfc_examples_as_ics_text_in_new_york(example: RfcExample) -> None:
     rset = parse_recurrence(_ics(example))
-    expected = example.expected_datetimes()
-    values = list(islice(rset, len(expected) + 1))
-    found = walls(values)
-    assert found[: len(expected)] == expected
+    zone = ZoneInfo(example.tzid)
+    expected = [
+        value.replace(tzinfo=zone).astimezone(UTC).astimezone(zone)
+        for value in example.expected_datetimes()
+    ]
+    found = moments(islice(rset, len(expected) + 1))
+    assert _pairs(found[: len(expected)]) == _pairs(expected)
+    assert [v.astimezone(UTC) for v in found[: len(expected)]] == [
+        e.astimezone(UTC) for e in expected
+    ]
     if not rset.rule.is_infinite:
         assert len(found) == len(expected)
 
@@ -39,10 +50,12 @@ def test_rfc_rdate_and_exdate_property_examples() -> None:
             "EXDATE:19970721T123000Z",
         ]
     )
-    found = walls(parse_recurrence(text))
-    assert found == [
-        datetime(1997, 1, 1, 13),
-        datetime(1997, 1, 20, 2),
-        datetime(1997, 7, 14, 8, 30),
-        datetime(1997, 7, 28, 8, 30),
+    est = timedelta(hours=-5)
+    edt = timedelta(hours=-4)
+    found = moments(parse_recurrence(text))
+    assert _pairs(found) == [
+        (datetime(1997, 1, 1, 13), est),
+        (datetime(1997, 1, 20, 2), est),
+        (datetime(1997, 7, 14, 8, 30), edt),
+        (datetime(1997, 7, 28, 8, 30), edt),
     ]

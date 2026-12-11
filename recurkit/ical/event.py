@@ -52,6 +52,16 @@ class Event:
         object.__setattr__(self, "rdates", tuple(unique_sorted(self.rdates)))
         if self.this_and_future and self.recurrence_id is None:
             raise RuleValidationError("RID-02", "RANGE=THISANDFUTURE needs a RECURRENCE-ID")
+        if self.tzid is not None and not isinstance(self.start, datetime):
+            raise RuleValidationError("DT-04", "TZID must not be applied to a DATE value")
+        if self.tzid is not None and self.provider is None:
+            provider = (
+                self.recurrence.provider
+                if self.recurrence is not None and self.recurrence.provider is not None
+                else ZoneInfoProvider()
+            )
+            provider.check_zone(self.tzid)
+            object.__setattr__(self, "provider", provider)
 
     @property
     def all_day(self) -> bool:

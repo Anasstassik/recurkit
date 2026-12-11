@@ -123,7 +123,7 @@ markers = [
 
 [tool.mutmut]
 source_paths = ["recurkit/"]
-also_copy = ["docs/"]
+also_copy = ["docs/", "tools/", "README.md", "CHANGELOG.md", "pyproject.toml", ".github/"]
 do_not_mutate = [
     "recurkit/__init__.py",
     "recurkit/*/__init__.py",

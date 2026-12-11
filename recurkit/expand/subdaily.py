@@ -175,11 +175,28 @@ def _day_limits(rule: Rule) -> tuple[DayFilter, ...]:
     return tuple(checks)
 
 
+def _cycle_days(plan: SubDailyPlan) -> int:
+    step_seconds = int(plan.step.total_seconds())
+    gregorian_seconds = DAYS_IN_GREGORIAN_CYCLE * 86_400
+    return DAYS_IN_GREGORIAN_CYCLE * (step_seconds // gcd(step_seconds, gregorian_seconds))
+
+
+def _any_day_in_cycle(plan: SubDailyPlan, start_day: date) -> bool:
+    day: date | None = start_day
+    while day is not None and (day - start_day).days <= DAYS_IN_GREGORIAN_CYCLE:
+        if plan.day_matches(day):
+            return True
+        day = _next_day(plan, day)
+    return False
+
+
 def sub_daily_values(
     plan: SubDailyPlan, first_index: int, bound: date | None
 ) -> Iterator[datetime]:
     index = plan.next_index(max(first_index, 0))
     matched: date | None = None
+    saw_match = False
+    cycle_days = _cycle_days(plan)
     while index is not None:
         try:
             start = plan.origin + plan.step * index
@@ -192,11 +209,20 @@ def sub_daily_values(
             matched = start.date()
         if not plan.day_matches(start.date()):
             following = _next_day(plan, start.date())
-            if following is None or (following - matched).days > DAYS_IN_GREGORIAN_CYCLE:
+            if following is None:
+                return
+            span = (following - matched).days
+            if span > cycle_days:
+                return
+            if (
+                not saw_match
+                and span > DAYS_IN_GREGORIAN_CYCLE
+                and not _any_day_in_cycle(plan, matched)
+            ):
                 return
             index = plan.next_index(max(index + 1, _first_index_on(plan, following)))
             continue
-        matched = start.date()
+        matched, saw_match = start.date(), True
         values = plan.values_in(start)
         assert len(values) <= plan.most
         yield from apply_set_pos(values, plan.by_set_pos)

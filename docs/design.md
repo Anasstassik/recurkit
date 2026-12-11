@@ -76,10 +76,11 @@ RRULE:FREQ=MONTHLY;BYDAY=2TU;COUNT=6
 4. **Розбір .ics і CLI.** Згортання рядків, VCALENDAR, VEVENT, DTSTART у трьох
    формах, DURATION, події на весь день. CLI `validate` і `expand`.
    Тестування: e2e через процес на наборі файлів, fuzzing мутованих файлів.
-5. **Редагування серій.** Змінити, скасувати один екземпляр, змінити "цей і
-   всі наступні" (RANGE=THISANDFUTURE: серія обрізається через UNTIL або
-   COUNT, створюється нова). Тестування: stateful-тести (Hypothesis
-   RuleBasedStateMachine) проти наївної моделі.
+5. **Редагування серій.** Змінити, скасувати один екземпляр, застосувати
+   "цей і всі наступні" (`RECURRENCE-ID` з `RANGE=THISANDFUTURE` з файлу
+   діє на місці в межах серії за D-23, а `split` обрізає серію через
+   `UNTIL` або `COUNT` і створює нову з іншим `UID`). Тестування:
+   stateful-тести (Hypothesis `RuleBasedStateMachine`) проти наївної моделі.
 6. **Погодинні та менші частоти (розширення, розділ 10).** HOURLY, MINUTELY,
    SECONDLY, BYHOUR, BYMINUTE, BYSECOND, зокрема на кожному переході часу.
    Тестування: наївний оракул по хвилинах, dateutil для плаваючого часу,
@@ -129,16 +130,16 @@ recurkit/
   expand/                 періоди, expand / limit, BYSETPOS, перестрибування, час доби
   recurrence_set.py       RRULE + RDATE - EXDATE
   timezones/
-    provider.py           інтерфейс TimeZoneProvider, ZoneFrame
+    provider.py           інтерфейс TimeZoneProvider
+    frame.py              ZoneFrame
     zoneinfo_provider.py  адаптер zoneinfo
     posix.py              POSIX TZ рядки
-    vtimezone_provider.py власний рушій
     fake.py               синтетичні пояси для тестів
-  ical/                   .ics: рядки, значення, VEVENT, VTIMEZONE, запис
+  ical/                   .ics: рядки, значення, VEVENT, VTIMEZONE, vtimezone_provider.py, запис
   series/                 серії, перевизначення, поділ
   cli.py
 tests/
-  unit/ property/ differential/ stateful/ rfc_examples/ e2e/ perf/
+  unit/ property/ differential/ stateful/ rfc_examples/ e2e/ perf/ buglab/
 docs/
   design.md requirements.md decisions.md
 ```
@@ -180,12 +181,12 @@ recurkit expand work.ics --from 2026-01-01 --to 2026-12-31 --tz Europe/Kyiv
 | № | Властивість | Що ловить |
 | :--- | :--- | :--- |
 | P1 | Дати строго зростають | дублікати, порядок після BYSETPOS |
-| P2 | Множина дат дорівнює наївному предикату по днях (для sub-daily - по хвилинах) | зайві й пропущені дати |
+| P2 | Множина дат дорівнює наївному предикату по днях (і по хвилинах для HOURLY та MINUTELY) | зайві й пропущені дати |
 | P3 | COUNT=n дає перші n дат правила без COUNT | лічильник |
 | P4 | UNTIL=u дає правило без UNTIL, обрізане ≤ u | включність межі |
 | P5 | INTERVAL=k дорівнює кожному k-му елементу | вирівнювання |
-| P6 | Набір дорівнює правилу мінус EXDATE плюс RDATE; правила з COUNT і UNTIL, значення в інших поясах | злиття |
-| P7 | Перестрибування дорівнює наївному перебору, також для правил з UNTIL і для `RecurrenceSet` | оптимізація |
+| P6 | Плаваючий набір дорівнює правилу мінус EXDATE плюс RDATE (правила з COUNT і UNTIL та пояси перевіряє PP1 і PP3) | злиття |
+| P7 | Перестрибування в `recurkit.expand` дорівнює наївному перебору (для правил з UNTIL і `RecurrenceSet` перевіряє PP1) | оптимізація |
 | P8 | В обидва боки: кожне значення поясного набору - значення правила, і кожне значення правила (з D-05) є в наборі | змішування UTC і локального часу |
 | P9 | Зсув VTIMEZONE-рушія дорівнює zoneinfo | обчислення переходів |
 | P10 | Stateful: override / cancel / restore / split одиничних екземплярів дорівнюють наївній моделі (без перевизначень діапазону) | редагування серій |
@@ -203,9 +204,11 @@ recurkit expand work.ics --from 2026-01-01 --to 2026-12-31 --tz Europe/Kyiv
 | PP12 | BYSETPOS на межі розміру періоду: k-те значення кожного періоду, також для п'ятого дня тижня в місяці і погодинних періодів по секундах (`test_setpos_props.py`) | межа значень на період |
 
 Генератори дають правила з COUNT і UNTIL (P3, P4, PP1, PP2). Спільний
-генератор DTSTART (`tests/strategies.py`) охоплює 1900-2100; краї календаря
-дають окремі генератори PP8 (роки 1-2 і 9998-9999) і PP1 (останні дні
-9999 року). Біля переходів часу DTSTART ставлять P8, PP6 (дні переходів у
+генератор DTSTART (`dtstarts` у `tests/strategies.py`) охоплює 2000-2039,
+`untils` — 1900-2100; краї календаря дають окремі генератори PP8
+(роки 1-2 і 9998-9999), PP1 (останні дні 9999 року) і властивість
+`calendar_math` проти `datetime.date` та `calendar` на всіх роках 1-9999.
+Біля переходів часу DTSTART ставлять P8, PP6 (дні переходів у
 Києві й Нью-Йорку, час у провалі й подвійному часі) і PP10. RDATE/EXDATE
 генеруються в усіх формах, включно з RDATE, що збігається зі значенням
 правила. Hypothesis запускається з фіксованим seed у CI (`derandomize`), а

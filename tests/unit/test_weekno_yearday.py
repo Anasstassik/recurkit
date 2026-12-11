@@ -63,3 +63,26 @@ def test_by_week_no_and_by_year_day_expand_yearly() -> None:
 def test_negative_by_year_day_counts_from_the_end_of_a_leap_year() -> None:
     rule = Rule.parse("FREQ=YEARLY;BYYEARDAY=-1,-366;COUNT=2", dtstart=datetime(2024, 1, 1, 9))
     assert list(occurrences(rule)) == [datetime(2024, 1, 1, 9), datetime(2024, 12, 31, 9)]
+
+
+def test_d06_cases_follow_rfc_5545_where_dateutil_diverges() -> None:
+    both_weekdays = Rule.parse(
+        "FREQ=MONTHLY;BYDAY=MO,-1FR;COUNT=6", dtstart=datetime(2026, 1, 1, 9)
+    )
+    assert [d.day for d in occurrences(both_weekdays)] == [5, 12, 19, 26, 30, 2]
+    too_high_ordinal = Rule.parse(
+        "FREQ=YEARLY;BYMONTH=7;BYDAY=51SA;COUNT=1", dtstart=datetime(2026, 1, 1, 9)
+    )
+    assert list(occurrences(too_high_ordinal)) == []
+    cross_year_positive = Rule.parse(
+        "FREQ=YEARLY;BYWEEKNO=53;BYDAY=FR", dtstart=datetime(2026, 1, 1, 9)
+    )
+    assert next(occurrences(cross_year_positive)) == datetime(2027, 1, 1, 9)
+    cross_year_negative = Rule.parse(
+        "FREQ=YEARLY;BYWEEKNO=-1;BYDAY=FR", dtstart=datetime(2021, 1, 1, 9)
+    )
+    assert next(occurrences(cross_year_negative)) == datetime(2021, 1, 1, 9)
+    next_week_year_negative = Rule.parse(
+        "FREQ=YEARLY;BYWEEKNO=-53;BYDAY=MO", dtstart=datetime(2025, 1, 1, 9)
+    )
+    assert next(occurrences(next_week_year_negative)) == datetime(2025, 12, 29, 9)

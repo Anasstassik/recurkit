@@ -256,7 +256,7 @@ class Series:
         current = self._existing(recurrence_id)
         new_start = self.canonical(current.start if start is None else start, "start")
         if end is None:
-            end = new_start + (sort_key(current.end) - sort_key(current.start))
+            end = shifted(new_start, sort_key(current.end) - sort_key(current.start))
         end = self.canonical(end, "end")
         if sort_key(end) < sort_key(new_start):
             raise SeriesError(f"end {end!r} is before start {new_start!r}", uid=self.uid)

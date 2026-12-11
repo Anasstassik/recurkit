@@ -136,8 +136,10 @@ month, weekday, day of the year, week number for a given WKST) repeats after
 weeks and 4 800 months. So the periods of a rule repeat after
 `units / gcd(units, INTERVAL)` steps (`periods.steps_in_cycle`), and a walk
 that has expanded that many periods in a row without a value can stop: the
-rule has no further value. A sub-daily walk stops the same way after 146 097
-days without a matching day. The walk of the example above now ends after
+rule has no further value. A sub-daily walk stops after 146 097 days without a
+matching day when it visits every day, or after the common cycle of its step
+and the Gregorian calendar (`_cycle_days`, stopping at 146 097 days if no day
+in a 400-year cycle matches). The walk of the example above now ends after
 about 11 700 periods instead of scanning up to 9999 (2.9 million periods,
 about 15 seconds before). `before()` may start such a walk once per window
 (D-26), so it costs a few cycles at most. The property
@@ -662,7 +664,9 @@ Tests: `test_dt_06_a_value_with_a_fraction_of_a_second_is_rejected`,
   VTIMEZONE providers list changes as `Transition(at, offset)`.
 - **Errors carry their facts.** A value out of range raises
   `RuleValidationError` with `part` and `value` (RRULE-05, RRULE-06,
-  RRULE-27), and the message is built from them. `parse_date_or_datetime`
+  RRULE-27), and the message is built from them. `WeekdayNum`, `Observance`,
+  `VTimezone` and `Event` also validate their invariants at construction with
+  `RuleValidationError` or `TimeZoneError`. `parse_date_or_datetime`
   raises `RuleSyntaxError`, so its callers catch a library error, not every
   `ValueError`, and the CLI reports a bad `--dtstart` in the same form as a bad
   UNTIL, with the note `in --dtstart`.

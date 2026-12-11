@@ -19,15 +19,27 @@ from recurkit import (
     Series,
     SeriesError,
     TimeZoneError,
+    Weekday,
+    WeekdayNum,
+    ZoneInfoProvider,
     parse_ics,
     parse_recurrence,
 )
 from recurkit import expand as ex
 from recurkit.cli import main
-from recurkit.ical import Duration, format_content_line, format_utc_offset
+from recurkit.ical import (
+    Duration,
+    Event,
+    Observance,
+    ObservanceKind,
+    VTimezone,
+    format_calendar,
+    format_content_line,
+    format_utc_offset,
+)
 from recurkit.rule import parse_rrule, validate
 from recurkit.series import split
-from recurkit.timezones import FakeProvider
+from recurkit.timezones import FakeProvider, PosixProvider
 
 FAKE = FakeProvider()
 DAILY = "FREQ=DAILY;COUNT=3"
@@ -307,6 +319,40 @@ def test_cli_reports_library_errors_with_their_place_and_exit_code(tmp_path: Pat
         (lambda: format_utc_offset(timedelta(milliseconds=1)), "TZC-04"),
         (lambda: parse_rrule(DAILY).require_dtstart(), "RULE-01"),
         (lambda: format_content_line("DTSTART", "x", {"VALUE": 'a"b'}), "ICAL-02"),
+        (lambda: WeekdayNum(Weekday.MO, 0), "RRULE-06"),
+        (
+            lambda: Event(
+                uid="a",
+                start=date(2026, 1, 1),
+                length=timedelta(days=1),
+                tzid="Europe/Kyiv",
+            ),
+            "DT-04",
+        ),
+        (
+            lambda: Observance(
+                ObservanceKind.STANDARD,
+                datetime(2026, 1, 1, tzinfo=UTC),
+                timedelta(0),
+                timedelta(0),
+            ),
+            "TZC-03",
+        ),
+        (
+            lambda: VTimezone(
+                " ",
+                (
+                    Observance(
+                        ObservanceKind.STANDARD,
+                        datetime(2026, 1, 1),
+                        timedelta(0),
+                        timedelta(0),
+                    ),
+                ),
+            ),
+            "TZC-01",
+        ),
+        (lambda: VTimezone("X", ()), "TZC-02"),
     ],
     ids=[
         "negative-part",
@@ -316,6 +362,11 @@ def test_cli_reports_library_errors_with_their_place_and_exit_code(tmp_path: Pat
         "offset-ms",
         "no-dtstart",
         "quote",
+        "zero-byday-ordinal",
+        "tzid-on-date-event",
+        "aware-observance-start",
+        "empty-vtimezone-tzid",
+        "empty-vtimezone-observances",
     ],
 )
 def test_bad_values_built_through_the_api_are_validation_errors(
@@ -494,3 +545,35 @@ def test_dt_06_a_value_with_a_fraction_of_a_second_is_rejected() -> None:
         with pytest.raises(RuleValidationError) as caught:
             call()
         assert caught.value.requirement_id == "DT-06"
+
+
+def test_event_with_tzid_and_default_provider_writes_and_reads_back() -> None:
+    start = ZoneInfoProvider().localize("Europe/Kyiv", datetime(2026, 3, 10, 9))
+    event = Event(uid="direct-zoned", start=start, length=timedelta(hours=1), tzid="Europe/Kyiv")
+    (again,) = parse_ics(format_calendar([event]))
+    assert again.start == start
+    with pytest.raises(TimeZoneError):
+        Event(uid="bad-zone", start=start, length=timedelta(hours=1), tzid="Mars/Base")
+
+
+def test_series_override_past_year_9999_is_a_dt05_validation_error() -> None:
+    (master,) = parse_ics(_event("DTSTART:99991230T220000Z", "DURATION:PT1H", "RRULE:FREQ=DAILY"))
+    series = Series.from_event(master)
+    with pytest.raises(RuleValidationError) as caught:
+        series.override(
+            datetime(9999, 12, 31, 22, tzinfo=UTC),
+            start=datetime(9999, 12, 31, 23, 30, tzinfo=UTC),
+        )
+    assert caught.value.requirement_id == "DT-05"
+
+
+def test_posix_provider_handles_switches_at_both_ends_of_the_calendar() -> None:
+    provider = PosixProvider({"East": "EET-2EEST,0/1,300/2", "West": "EST5EDT,M3.2.0,364/22"})
+    assert provider.utc_offset("East", datetime(1, 1, 1, 0, 1, tzinfo=UTC)) == timedelta(hours=3)
+    assert provider.utc_offset("East", datetime(1, 12, 1, 0, 0, tzinfo=UTC)) == timedelta(hours=2)
+    assert provider.utc_offset("West", datetime(9999, 1, 15, 0, 0, tzinfo=UTC)) == timedelta(
+        hours=-5
+    )
+    assert provider.utc_offset("West", datetime(9999, 12, 31, 23, 59, tzinfo=UTC)) == timedelta(
+        hours=-4
+    )

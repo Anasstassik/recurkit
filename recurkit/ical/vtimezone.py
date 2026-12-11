@@ -34,12 +34,26 @@ class Observance:
     name: str | None = None
     line: int = 0
 
+    def __post_init__(self) -> None:
+        if self.start.tzinfo is not None:
+            raise RuleValidationError(
+                "TZC-03", f"line {self.line}: observance DTSTART must be a local DATE-TIME"
+            )
+
 
 @dataclass(frozen=True)
 class VTimezone:
     tzid: str
     observances: tuple[Observance, ...]
     line: int = 0
+
+    def __post_init__(self) -> None:
+        if not self.tzid.strip():
+            raise RuleValidationError("TZC-01", f"VTIMEZONE on line {self.line} has an empty TZID")
+        if not self.observances:
+            raise RuleValidationError(
+                "TZC-02", f"VTIMEZONE {self.tzid} on line {self.line} has no STANDARD or DAYLIGHT"
+            )
 
 
 def parse_utc_offset(text: str, line: int | None = None) -> timedelta:

@@ -33,7 +33,9 @@ class WeekdayNum:
 
     def __post_init__(self) -> None:
         if self.n == 0:
-            raise ValueError("BYDAY ordinal must not be zero")
+            raise RuleValidationError(
+                "RRULE-06", "BYDAY ordinal must not be zero", part="BYDAY", value=self.n
+            )
 
     @property
     def is_numeric(self) -> bool:

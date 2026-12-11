@@ -243,3 +243,30 @@ def test_rrule_29_a_secondly_rule_has_one_value_a_period_so_set_pos_2_gives_none
 def test_a_sub_daily_rule_with_no_day_left_in_the_calendar_ends() -> None:
     rule = Rule.parse("FREQ=HOURLY;BYMONTHDAY=1", dtstart=datetime(9999, 12, 31))
     assert list(occurrences(rule)) == []
+
+
+def test_sparse_sub_daily_interval_across_more_than_400_years_keeps_matching_days() -> None:
+    leap_mondays = Rule.parse(
+        "FREQ=HOURLY;INTERVAL=696;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO",
+        dtstart=datetime(2000, 1, 1),
+    )
+    assert list(islice(occurrences(leap_mondays), 2)) == [
+        datetime(2264, 2, 29),
+        datetime(3036, 2, 29),
+    ]
+    assert list(between(leap_mondays, datetime(3036, 1, 1), datetime(3037, 1, 1))) == [
+        datetime(3036, 2, 29)
+    ]
+    first_late = Rule.parse(
+        "FREQ=HOURLY;INTERVAL=12000;BYMONTH=2;BYMONTHDAY=29", dtstart=datetime(2000, 1, 1)
+    )
+    assert next(occurrences(first_late)) == datetime(2416, 2, 29)
+    cycled = Rule.parse(
+        "FREQ=HOURLY;INTERVAL=5;BYHOUR=0;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO",
+        dtstart=datetime(2000, 1, 1),
+    )
+    assert next(occurrences(cycled)) == datetime(2044, 2, 29)
+    impossible = Rule.parse(
+        "FREQ=HOURLY;INTERVAL=12000;BYMONTH=2;BYMONTHDAY=30", dtstart=datetime(2000, 1, 1)
+    )
+    assert list(occurrences(impossible)) == []
