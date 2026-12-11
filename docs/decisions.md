@@ -330,7 +330,12 @@ instances that come after DTSTART in wall-clock time: `FREQ=MINUTELY;INTERVAL=15
 from 02:30 in Berlin on 29.03.2026 made 03:30, 03:00, 03:15, 03:30. Rule
 instances whose wall time is not after the shifted DTSTART are now dropped and
 not counted, like instances in the gap (TZ-03), so the values strictly increase
-and COUNT gives exactly COUNT values: 03:30, 03:45, 04:00, 04:15.
+and COUNT gives exactly COUNT values: 03:30, 03:45, 04:00, 04:15. This holds whether
+or not DTSTART matches the rule, because no instance comes before the instant
+of DTSTART: `FREQ=HOURLY;BYMINUTE=0` from 02:01 in New York on 08.03.2026 starts
+at 04:00, as 03:00 EDT is earlier than 02:01 EST. dateutil works in wall time
+and gives 03:00; the differential test follows this decision
+(`test_tz_03_zoned_sub_daily_rules_match_dateutil`).
 
 A UTC UNTIL that falls in the second pass of a DST fold used to become the wall
 time of that pass, which cut off the later wall times of the first pass even
