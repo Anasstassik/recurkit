@@ -15,7 +15,7 @@ from recurkit.rule import Frequency, Rule, WeekdayNum, describe
 from recurkit.series import Instance, Series
 from recurkit.timezones import TimeZoneProvider, ZoneInfoProvider
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "BoundKindError",

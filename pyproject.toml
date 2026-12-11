@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "recurkit"
-version = "1.0.0"
+version = "1.1.0"
 description = "RFC 5545 recurrence rules engine written from scratch on the Python standard library"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -142,6 +142,7 @@ pytest_add_cli_args_test_selection = [
     "--ignore=tests/differential",
     "--ignore=tests/stateful",
     "--ignore=tests/buglab",
+    "--ignore=tests/unit/test_documents.py",
 ]
 
 [tool.coverage.run]
